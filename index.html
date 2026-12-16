@@ -1,0 +1,2170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" id="meta-theme" content="#f5f3ff">
+<title>StrikeLab RH Pro — Dynamic Pattern & Arsenal Engine</title>
+<style>
+  :root {
+    --bg: #f5f3ff;
+    --surface: #ffffff;
+    --surface-2: #ede9fe;
+    --accent: #9333ea;
+    --accent-2: #7e22ce;
+    --accent-text: #ffffff;
+    --text: #0f172a;
+    --muted: #475569;
+    --border: rgba(147, 51, 234, 0.24);
+    --glow: rgba(147, 51, 234, 0.14);
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html {
+    scroll-behavior: smooth;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  body {
+    background: radial-gradient(circle at 50% 0%, var(--glow), transparent 65%), var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+  button {
+    font-family: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .skip-link {
+    position: absolute;
+    left: -999px;
+    top: 8px;
+    background: var(--accent);
+    color: var(--accent-text);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+    z-index: 1000;
+  }
+  .skip-link:focus {
+    left: 12px;
+  }
+  header.navbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .brand-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--glow);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .nav-btn {
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--muted);
+    transition: background 0.15s, color 0.15s;
+  }
+  .nav-btn.active {
+    background: var(--surface-2);
+    color: var(--accent-2);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .theme-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent-2);
+  }
+  .theme-pill img {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .container {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+  }
+  .hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 22px 20px;
+    margin-bottom: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  }
+  .hero-copy h1 {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+    color: var(--text);
+  }
+  .hero-copy p {
+    color: var(--muted);
+    font-size: 0.9rem;
+    max-width: 540px;
+  }
+  .hero-stats {
+    display: flex;
+    gap: 10px;
+  }
+  .stat-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    text-align: left;
+    min-width: 118px;
+    transition: transform 0.12s, border-color 0.15s;
+  }
+  .stat-btn:active {
+    transform: scale(0.97);
+  }
+  .stat-val {
+    display: block;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--accent);
+    line-height: 1.1;
+  }
+  .stat-lbl {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-weight: 600;
+    margin-top: 3px;
+  }
+  .section-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  }
+  .section-label {
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-2);
+    font-weight: 800;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pill-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chip-btn {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chip-btn.active {
+    background: var(--accent);
+    color: var(--accent-text);
+    border-color: var(--accent);
+    box-shadow: 0 4px 14px var(--glow);
+  }
+  .chip-btn img {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .pattern-banner {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border-left: 4px solid var(--accent);
+    font-size: 0.85rem;
+    color: var(--text);
+  }
+  .pattern-specs {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-weight: 700;
+    color: var(--accent-2);
+    margin-bottom: 4px;
+    font-size: 0.82rem;
+  }
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .pick-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    transition: transform 0.12s, border-color 0.2s;
+  }
+  .pick-card:active {
+    transform: scale(0.985);
+  }
+  .pick-card.synced {
+    border: 2px solid var(--accent);
+    box-shadow: 0 8px 24px var(--glow);
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .ball-avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+    background: #1e293b;
+    object-fit: cover;
+  }
+  .rank-badge {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    color: var(--accent-2);
+    margin-bottom: 4px;
+  }
+  .ball-title {
+    font-size: 1.08rem;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--text);
+  }
+  .ball-meta {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    background: var(--surface-2);
+    padding: 10px;
+    border-radius: 10px;
+  }
+  .tel-item span {
+    display: block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .tel-item strong {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--text);
+    margin-top: 2px;
+  }
+  .card-note {
+    font-size: 0.84rem;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .trouble-section {
+    scroll-margin-top: 84px;
+  }
+  .trouble-answer {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .trouble-answer h3 {
+    font-size: 0.95rem;
+    color: var(--accent-2);
+    margin-bottom: 4px;
+  }
+  .trouble-answer p {
+    font-size: 0.86rem;
+    color: var(--text);
+  }
+  .arsenal-detail {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  }
+  .arsenal-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+    flex-wrap: nowrap;
+  }
+  .arsenal-header img {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.20);
+    object-fit: cover;
+  }
+  .arsenal-header-info {
+    min-width: 0;
+    flex: 1;
+  }
+  .arsenal-header-info h2 {
+    font-size: clamp(1.1rem, 4.5vw, 1.3rem);
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--text);
+  }
+  .arsenal-header-info p {
+    color: var(--muted);
+    font-size: 0.84rem;
+    margin-top: 2px;
+  }
+  .scenario-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .scenario-row {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    color: var(--text);
+  }
+  footer.site-footer {
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    padding: 24px 16px;
+    margin-top: 24px;
+  }
+  .footer-grid {
+    max-width: 1040px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 18px;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .footer-grid h4 {
+    color: var(--text);
+    font-size: 0.88rem;
+    margin-bottom: 6px;
+  }
+  .hidden {
+    display: none !important;
+  }
+  @media (hover: hover) {
+    .nav-btn:hover {
+      color: var(--text);
+      background: rgba(15, 23, 42, 0.05);
+    }
+    .chip-btn:hover:not(.active) {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .pick-card:hover {
+      border-color: var(--accent);
+    }
+    .stat-btn:hover {
+      border-color: var(--accent);
+    }
+    .scenario-row:hover {
+      border-color: var(--accent);
+    }
+  }
+
+  /* --- ARSENAL MANAGEMENT & LOCALSTORAGE UI --- */
+  .section-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-text);
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 4px 12px var(--glow);
+    transition: transform 0.12s, opacity 0.15s;
+  }
+  .btn-primary:active {
+    transform: scale(0.97);
+  }
+  .btn-secondary {
+    background: var(--surface-2);
+    color: var(--accent-2);
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-danger {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid rgba(185, 28, 28, 0.25);
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+  .arsenal-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 500;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+  }
+  @media (min-width: 640px) {
+    .modal-backdrop {
+      align-items: center;
+      padding: 16px;
+    }
+  }
+  .modal-sheet {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 20px 20px 0 0;
+    width: 100%;
+    max-width: 560px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 20px;
+    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.25);
+  }
+  @media (min-width: 640px) {
+    .modal-sheet {
+      border-radius: 20px;
+    }
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-header h3 {
+    font-size: 1.12rem;
+    font-weight: 800;
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  @media (min-width: 480px) {
+    .form-grid.two-col {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .field-group label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .field-group input, .field-group select, .field-group textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.9rem;
+  }
+  .field-group input:focus, .field-group select:focus, .field-group textarea:focus {
+    outline: 2px solid var(--accent);
+    background: var(--surface);
+  }
+  .swatch-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+  }
+  .swatch-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+    transition: transform 0.12s;
+  }
+  .swatch-btn.selected {
+    border-color: var(--text);
+    transform: scale(1.12);
+  }
+  .photo-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .photo-preview-row img {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--border);
+  }
+  .assign-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-top: 4px;
+  }
+  .assign-box-title {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--accent-2);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .assign-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    font-size: 0.84rem;
+  }
+  .assign-row:last-child {
+    border-bottom: none;
+  }
+  .assign-row select {
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .toast-banner {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0f172a;
+    color: #ffffff;
+    padding: 10px 16px;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    z-index: 600;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+  }
+
+
+  /* --- AI COACH & CARD GENERATOR WIDGET --- */
+  .ai-panel {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+  }
+  .ai-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .ai-panel-header h3 {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: var(--accent-2);
+  }
+  .ai-prompt-box {
+    width: 100%;
+    min-height: 150px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .ai-json-input {
+    width: 100%;
+    min-height: 120px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    resize: vertical;
+  }
+  .ai-status {
+    margin-top: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--accent-2);
+  }
+
+</style>
+</head>
+<body>
+<a href="#main-content" class="skip-link">Skip to main content</a>
+<header class="navbar">
+  <div class="nav-inner">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span>StrikeLab RH Pro</span>
+    </div>
+    <nav class="nav-links" aria-label="Primary Navigation">
+      <button type="button" class="nav-btn active" data-action="nav-view" data-view="scenarios" id="nav-scenarios">Lane Strategy</button>
+      <button type="button" class="nav-btn" data-action="nav-view" data-view="arsenal" id="nav-arsenal">My Arsenal</button>
+      <button type="button" class="nav-btn" data-action="go-adjustments" id="nav-adjustments">Adjustments</button>
+    </nav>
+    <div class="theme-pill" aria-live="polite" id="active-theme-pill">
+      <img src="data:image/webp;base64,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" alt="" id="pill-ball-img">
+      <span id="pill-ball-name">RST Hyperdrive Pearl</span>
+    </div>
+  </div>
+</header>
+<main id="main-content" class="container">
+  <section class="hero" aria-label="Arsenal Overview">
+    <div class="hero-copy">
+      <h1>Right-Handed Arsenal &amp; Transition Guide</h1>
+      <p>Switching oil patterns dynamically updates your ball order, clock release, and finger spread. Tap any ball card to sync the theme to 
+its coverstock.</p>
+    </div>
+    <div class="hero-stats">
+      <button type="button" class="stat-btn" data-action="nav-view" data-view="arsenal" aria-label="View all 6 bowling balls">
+        <span class="stat-val" id="hero-ball-count">6 Balls</span>
+        <span class="stat-lbl">Active Bag &rarr;</span>
+      </button>
+      <button type="button" class="stat-btn" data-action="nav-view" data-view="scenarios" aria-label="View all 5 lane scenarios">
+        <span class="stat-val">5 Scenarios</span>
+        <span class="stat-lbl">Transitions &rarr;</span>
+      </button>
+    </div>
+  </section>
+  <!-- PATTERN SELECTOR -->
+  <section class="section-box" aria-label="Oil Pattern Selector">
+    <div class="section-label">
+      <span>1. Active Oil Pattern (Updates Lineup, Clock &amp; Fingers)</span>
+      <span id="pattern-tag">42 ft &bull; 23.15 mL &bull; 10.50:1</span>
+    </div>
+    <div class="pill-row" id="pattern-buttons"></div>
+    <div class="pattern-banner" id="pattern-banner"></div>
+  </section>
+  <!-- VIEW 1: SCENARIOS -->
+  <div id="view-scenarios">
+    <section class="section-box" aria-label="Lane Condition Selector">
+      <div class="section-label"><span>2. Select Lane Condition</span></div>
+      <div class="pill-row" id="scenario-buttons"></div>
+    </section>
+    <section aria-label="Recommended Ball Lineup">
+      <div class="cards-grid" id="picks-grid"></div>
+    </section>
+    <section class="section-box trouble-section" id="adjustments" aria-label="On-Lane Ball Reaction Troubleshooter">
+      <div class="section-label"><span>3. On-Lane Pin Leave Troubleshooter (Tap Leave)</span></div>
+      <div class="pill-row" id="trouble-buttons"></div>
+      <div class="trouble-answer" id="trouble-answer" aria-live="polite"></div>
+    </section>
+  </div>
+  <!-- VIEW 2: MY ARSENAL -->
+  <div id="view-arsenal" class="hidden">
+    <section class="section-box" aria-label="Select Bowling Ball">
+      <div class="arsenal-toolbar">
+        <div class="section-label" style="margin-bottom:0;"><span>My Bag (Saved Locally on Device)</span></div>
+        <div class="section-actions">
+          <button type="button" class="btn-primary" data-action="open-ball-modal" data-mode="add">+ Add Ball</button>
+          <button type="button" class="btn-secondary" data-action="toggle-ai-helper" id="btn-toggle-ai-helper">AI Card Helper</button>
+          <button type="button" class="btn-secondary" data-action="export-backup">Export JSON</button>
+          <button type="button" class="btn-secondary" data-action="trigger-import">Import JSON</button>
+          <button type="button" class="btn-secondary" data-action="reset-defaults" title="Restore starter 6-ball arsenal">Reset</button>
+          <input type="file" id="import-file-input" accept=".json,application/json" class="hidden">
+        </div>
+      </div>
+      <div class="pill-row" id="arsenal-buttons"></div>
+    </section>
+    <section class="arsenal-detail" id="arsenal-detail" aria-live="polite"></section>
+    <section class="ai-panel hidden" id="ai-card-helper" aria-label="AI Card Generator & JSON Importer">
+      <div class="ai-panel-header">
+        <h3>AI Card Prompt &amp; JSON Paste Widget (Zero API Key Needed)</h3>
+        <div class="section-actions">
+          <button type="button" class="btn-primary" data-action="copy-ai-prompt">Copy Chrome Prompt</button>
+          <button type="button" class="btn-secondary" data-action="refresh-ai-prompt">Refresh Prompt</button>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="ai-generated-prompt">1. Copy this prompt into Chrome (Gemini / ChatGPT) with your ball details or lane notes</label>
+        <textarea id="ai-generated-prompt" class="ai-prompt-box" readonly></textarea>
+      </div>
+      <div class="field-group" style="margin-top:12px;">
+        <label for="ai-json-paste">2. Paste the JSON response back here and apply to your bag &amp; cards</label>
+        <textarea id="ai-json-paste" class="ai-json-input" placeholder='Paste JSON here, e.g. {"balls":[...],"patterns":{...}} or a single ball object...'></textarea>
+      </div>
+      <div class="section-actions" style="margin-top:10px;">
+        <button type="button" class="btn-primary" data-action="apply-pasted-json">Apply JSON to Bag</button>
+        <button type="button" class="btn-secondary" data-action="clear-ai-paste">Clear</button>
+      </div>
+      <div class="ai-status" id="ai-helper-status" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="footer-grid">
+    <div>
+      <h4>Clock Release Positions (RH)</h4>
+      <p><strong>6:00:</strong> Directly behind ball for clean forward roll. <strong>6:30–7:00:</strong> Inside the ball to clear dry fronts and 
+retain energy.</p>
+    </div>
+    <div>
+      <h4>Finger Spread Mechanics</h4>
+      <p><strong>Idx Tucked, Pky Spread:</strong> Neutral stability &amp; controlled length on cliffed patterns. <strong>Idx Spread, Pky 
+Tucked:</strong> Extra axis rotation to turn the corner through carrydown.</p>
+    </div>
+    <div>
+      <h4>RST Hyperdrive Pearl Cue</h4>
+      <p>Keep a <strong>Straight / Firm wrist</strong> at 6:00–6:30. Avoid 5:00 or cupped wrist to prevent hydroplaning on fresh oil or early 
+burn-up on dry fronts.</p>
+    </div>
+  </div>
+</footer>
+
+<!-- ADD / EDIT BALL MODAL -->
+<div id="ball-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ball-modal-title">
+  <div class="modal-sheet">
+    <div class="modal-header">
+      <h3 id="ball-modal-title">Add Bowling Ball</h3>
+      <button type="button" class="btn-secondary" data-action="close-ball-modal" aria-label="Close modal">Close</button>
+    </div>
+    <form id="ball-form">
+      <input type="hidden" id="form-ball-id">
+      <div class="form-grid two-col">
+        <div class="field-group">
+          <label for="form-ball-name">Ball Name *</label>
+          <input type="text" id="form-ball-name" placeholder="e.g. Phaze II" required>
+        </div>
+        <div class="field-group">
+          <label for="form-ball-brand">Brand *</label>
+          <input type="text" id="form-ball-brand" placeholder="e.g. Storm" required>
+        </div>
+        <div class="field-group">
+          <label for="form-ball-weight">Weight</label>
+          <select id="form-ball-weight">
+            <option value="16 lbs">16 lbs</option>
+            <option value="15 lbs" selected>15 lbs</option>
+            <option value="14 lbs">14 lbs</option>
+            <option value="13 lbs">13 lbs</option>
+            <option value="12 lbs">12 lbs</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="form-ball-style">Bowling Style</label>
+          <select id="form-ball-style">
+            <option value="stroker">Stroker</option>
+            <option value="two_hander">2-Hander</option>
+            <option value="tweener">Tweener</option>
+            <option value="cranker">Cranker</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="form-ball-core">Core Type</label>
+          <input type="text" id="form-ball-core" placeholder="e.g. Symmetric (Velocity)">
+        </div>
+        <div class="field-group" style="grid-column: 1 / -1;">
+          <label for="form-ball-cover">Coverstock &amp; Finish</label>
+          <input type="text" id="form-ball-cover" placeholder="e.g. TX-16 Solid Reactive (3000 Abralon)">
+        </div>
+      </div>
+
+      <div class="field-group" style="margin-top:12px;">
+        <label>Coverstock Theme Color (Syncs App Accent)</label>
+        <div class="swatch-row" id="theme-swatches"></div>
+      </div>
+
+      <div class="field-group" style="margin-top:12px;">
+        <label for="form-ball-photo">Ball &amp; Drill Layout Photo (Camera or Gallery)</label>
+        <div class="photo-preview-row">
+          <img id="form-photo-preview" src="" alt="Ball preview">
+          <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+            <input type="file" id="form-ball-photo" accept="image/*" capture="environment">
+            <span style="font-size:0.74rem;color:var(--muted);">Snap a photo showing pin, CG, and grip/PAP alignment (auto-compressed offline).</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid two-col" style="margin-top:12px;">
+        <div class="field-group">
+          <label for="form-ball-layout">Drilling Layout Profile</label>
+          <select id="form-ball-layout">
+            <option value="benchmark">Benchmark / Mid-Control (4 x 4 x 2)</option>
+            <option value="strong_early">Strong / Early Roll (3.5 x 3.5 x 2)</option>
+            <option value="angular_skid_flip">Angular / Skid-Flip (5 x 4 x 3.5)</option>
+            <option value="pin_down_control">Pin-Down / Heavy Control (5 x 4 x 5)</option>
+            <option value="two_ls_control">2LS Control / No-Thumb (4.5 x 4 x 3.5)</option>
+            <option value="two_ls_angular">2LS Angular / Delayed Hook (5.5 x 4.5 x 4)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="form-ball-layout-spec">Exact Layout Numbers (Dual Angle / 2LS)</label>
+          <input type="text" id="form-ball-layout-spec" placeholder="e.g. 4.5 x 4 x 2.5 (Pin Up)">
+        </div>
+      </div>
+
+      <div class="assign-box" style="margin-top:14px;">
+        <div class="assign-box-title">Lineup Slot on <span id="assign-pattern-name">Current Pattern</span></div>
+        <div id="scenario-assignments"></div>
+        <div class="form-grid two-col" style="margin-top:10px;">
+          <div class="field-group">
+            <label for="form-ball-clock">Default Clock Release</label>
+            <input type="text" id="form-ball-clock" value="6:00" placeholder="e.g. 6:00 – 6:30">
+          </div>
+          <div class="field-group">
+            <label for="form-ball-fingers">Default Finger Spread</label>
+            <input type="text" id="form-ball-fingers" value="Idx tucked, Pky spread" placeholder="e.g. Idx tucked, Pky spread">
+          </div>
+          <div class="field-group">
+            <label for="form-ball-wrist">Default Wrist Position</label>
+            <input type="text" id="form-ball-wrist" value="Neutral / Firm" placeholder="e.g. Straight / Firm">
+          </div>
+          <div class="field-group">
+            <label for="form-ball-note">On-Lane Note</label>
+            <input type="text" id="form-ball-note" placeholder="When & how to throw this ball">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-ball-modal">Cancel</button>
+        <button type="submit" class="btn-primary">Save Ball to Device</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+<script>
+const DEFAULT_BALLS = {
+  rst: {
+    id: "rst",
+    style: "stroker",
+    layout: "strong_early",
+    layoutSpec: "4 x 3.5 x 2 (Strong Asym)",
+    layout: "benchmark",
+    layoutSpec: "4 x 4 x 2 (Benchmark)",
+    layout: "strong_early",
+    layoutSpec: "3.75 x 3.5 x 2 (Pin Up)",
+    layout: "pin_down_control",
+    layoutSpec: "5 x 4 x 4.5 (Pin Down)",
+    layout: "benchmark",
+    layoutSpec: "4.5 x 4 x 2.5 (Pin Up)",
+    layout: "angular_skid_flip",
+    layoutSpec: "5 x 4 x 3.5 (Pin Up)",
+    name: "RST Hyperdrive Pearl",
+    brand: "Roto Grip",
+    weight: "15 lbs",
+    core: "Asymmetric (RST)",
+    cover: "Pearl Reactive (Polished)",
+    img: "data:image/webp;base64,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",
+    theme: {
+      bg: "#f5f3ff",
+      surface: "#ffffff",
+      surface2: "#ede9fe",
+      accent: "#9333ea",
+      accent2: "#7e22ce",
+      accentText: "#ffffff",
+      border: "rgba(147, 51, 234, 0.24)",
+      glow: "rgba(147, 51, 234, 0.14)"
+    }
+  },
+  hh_pearl: {
+    id: "hh_pearl",
+    style: "stroker",
+    name: "Hammerhead Pearl",
+    brand: "Hammer",
+    weight: "15 lbs",
+    core: "Symmetric",
+    cover: "Pearl Reactive",
+    img: "data:image/webp;base64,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",
+    theme: {
+      bg: "#f0fdf4",
+      surface: "#ffffff",
+      surface2: "#dcfce7",
+      accent: "#16a34a",
+      accent2: "#15803d",
+      accentText: "#ffffff",
+      border: "rgba(22, 163, 74, 0.24)",
+      glow: "rgba(22, 163, 74, 0.14)"
+    }
+  },
+  obsession: {
+    id: "obsession",
+    style: "stroker",
+    name: "Obsession Tour",
+    brand: "Hammer",
+    weight: "15 lbs",
+    core: "Symmetric (Low RG)",
+    cover: "Solid Control",
+    img: "data:image/webp;base64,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",
+    theme: {
+      bg: "#fff1f2",
+      surface: "#ffffff",
+      surface2: "#ffe4e6",
+      accent: "#be123c",
+      accent2: "#9f1239",
+      accentText: "#ffffff",
+      border: "rgba(190, 18, 60, 0.24)",
+      glow: "rgba(190, 18, 60, 0.14)"
+    }
+  },
+  kingpin: {
+    id: "kingpin",
+    style: "stroker",
+    name: "Kingpin Rule",
+    brand: "Brunswick",
+    weight: "16 lbs",
+    core: "Asymmetric",
+    cover: "Heavy-Oil Solid",
+    img: "data:image/webp;base64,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",
+    theme: {
+      bg: "#fff7ed",
+      surface: "#ffffff",
+      surface2: "#ffedd5",
+      accent: "#ea580c",
+      accent2: "#c2410c",
+      accentText: "#ffffff",
+      border: "rgba(234, 88, 12, 0.24)",
+      glow: "rgba(234, 88, 12, 0.14)"
+    }
+  },
+  hh_solid: {
+    id: "hh_solid",
+    style: "stroker",
+    name: "Hammerhead Solid",
+    brand: "Hammer",
+    weight: "16 lbs",
+    core: "Symmetric",
+    cover: "Solid Reactive",
+    img: "data:image/webp;base64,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",
+    theme: {
+      bg: "#f0f9ff",
+      surface: "#ffffff",
+      surface2: "#e0f2fe",
+      accent: "#0284c7",
+      accent2: "#0369a1",
+      accentText: "#ffffff",
+      border: "rgba(2, 132, 199, 0.24)",
+      glow: "rgba(2, 132, 199, 0.14)"
+    }
+  },
+  bw3: {
+    id: "bw3",
+    style: "stroker",
+    name: "Black Widow 3.0",
+    brand: "Hammer",
+    weight: "15 lbs",
+    core: "Asymmetric (Gas Mask)",
+    cover: "HK22 Solid",
+    img: "data:image/webp;base64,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",
+    theme: {
+      bg: "#fafaf9",
+      surface: "#ffffff",
+      surface2: "#ffedd5",
+      accent: "#c2410c",
+      accent2: "#1c1917",
+      accentText: "#ffffff",
+      border: "rgba(194, 65, 12, 0.24)",
+      glow: "rgba(194, 65, 12, 0.14)"
+    }
+  }
+};
+const SCENARIO_META = [
+  { id: "fresh", name: "1. Fresh League Shot (Game 1)" },
+  { id: "early_trans", name: "2. Early Transition (Game 2)" },
+  { id: "late_burn", name: "3. Late Transition / Burned Up (Game 3)" },
+  { id: "urethane", name: "4. Urethane Carrydown" },
+  { id: "power_burn", name: "5. Power Bowlers Burning Right" }
+];
+const DEFAULT_PATTERNS = {
+  stone_street: {
+    id: "stone_street",
+    name: "Kegel Stone Street (9642) / Woodstock",
+    specs: "42 ft • 23.15 mL (11.50 F / 11.65 R) • 10.50:1 Ratio • Breakpoint: Board 8–9 @ 42–45 ft",
+    summary: "Woodstock house pattern: long 42 ft oil with heavy center volume and very dry friction outside board 8. Requires 16 lb solids on Game 1, neutral finger spreads (Idx tucked, Pky spread) to control the outside cliff, and quick adjustment for Game 3 reverse-oil carrydown.",
+    scenarios: {
+      fresh: [
+        { ballId: "kingpin", rank: "#1 Choice", clock: "6:00", fingers: "Idx tucked, Pky spread", wrist: "Neutral / Firm", note: "16 lb heavy- oil asymmetric digs through Stone Street's 42 ft / 23.15 mL center volume and reads board 8–9 cleanly." },
+        { ballId: "hh_solid", rank: "#2 Choice", clock: "6:00", fingers: "Idx tucked, Pky spread", wrist: "Neutral / Firm", note: "16 lb symmetric benchmark tames the sharp friction cliff outside board 8 on fresh oil." },
+        { ballId: "bw3", rank: "#3 Choice", clock: "6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Stay inside the ball at 6:30 and keep breakpoint inside board 8 so HK22 solid doesn't jump early." }
+      ],
+      early_trans: [
+        { ballId: "rst", rank: "#1 Choice", clock: "6:00 – 6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Prime time once Stone Street's 42 ft heads open up. Neutral fingers + straight wrist keep it from over-reacting off board 8." },
+        { ballId: "hh_pearl", rank: "#2 Choice", clock: "6:00", fingers: "Idx tucked, Pky spread", wrist: "Neutral", note: "Step down to symmetric pearl if the RST starts hooking early off the dry outside 8-board." },
+        { ballId: "hh_solid", rank: "#3 Choice", clock: "6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Neutral", note: "Move 3 boards left into the 23.15 mL center hold and stay at 6:30 to blend wet/dry spots." }
+      ],
+      late_burn: [
+        { ballId: "hh_pearl", rank: "#1 Choice", clock: "6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "Index spread adds axis rotation to get through Stone Street's heavy 11.65 mL reverse-oil carrydown." },
+        { ballId: "obsession", rank: "#2 Choice", clock: "6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral / Relaxed", note: "Low-RG symmetric control reads early through carried-down reverse oil without jumping off the dry." },
+        { ballId: "rst", rank: "#3 Choice", clock: "6:30 – 7:00", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Deep inside oil only; keep index tucked and wrist straight at 6:30–7:00 so it doesn't burn up." }
+      ],
+      urethane: [
+        { ballId: "obsession", rank: "#1 Choice", clock: "6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "Reads early through combined urethane + Stone Street reverse-oil carrydown without hydroplaning." },
+        { ballId: "hh_pearl", rank: "#2 Choice", clock: "6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "Play right of the urethane track near board 8–9 where friction is clean and crisp." },
+        { ballId: "kingpin", rank: "#3 Choice", clock: "6:30 – 7:00", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Move left inside the urethane push and let the 16 lb cover cut through the oil." }
+      ],
+      power_burn: [
+        { ballId: "rst", rank: "#1 Choice", clock: "6:00 – 6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Uses Stone Street's heavy center oil to clear chewed-up boards 8–12 and recover cleanly off board 8." },
+        { ballId: "hh_pearl", rank: "#2 Choice", clock: "6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "Smoother symmetric backend angle when power bowlers have stripped the outside completely." },
+        { ballId: "bw3", rank: "#3 Choice", clock: "6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Deep inside swing through the 23.15 mL puddle when you need stronger mid-lane traction." }
+      ]
+    }
+  },
+  house: {
+    id: "house",
+    name: "Standard House Shot",
+    specs: "39–40 ft • ~18–20 mL • ~11:1 Ratio • Breakpoint: Board 8–10 @ 40–42 ft",
+    summary: "Shorter 39–40 ft length with lighter oil volume and generous dry recovery outside board 9. Symmetric solids and pearls shine earlier; heavy 16 lb asymmetric tanks can burn up faster if you don't move left.",
+    scenarios: {
+      fresh: [
+        { ballId: "hh_solid", rank: "#1 Choice", clock: "6:00", fingers: "Idx tucked, Pky spread", wrist: "Neutral / Firm", note: "16 lb symmetric solid blends the house wall cleanly without hooking too early on 39–40 ft length." },
+        { ballId: "bw3", rank: "#2 Choice", clock: "6:00 – 6:30", fingers: "Idx tucked, Pky spread", wrist: "Neutral / Firm", note: "Strong asymmetric solid for fresh league night; shift 2 boards left compared to Stone Street." },
+        { ballId: "rst", rank: "#3 Choice", clock: "6:00", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Viable right out of the gate on lighter 18 mL house shots if solids are hooking high." }
+      ],
+      early_trans: [
+        { ballId: "rst", rank: "#1 Choice", clock: "6:00 – 6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Clears early house-shot head friction effortlessly and thrives on the forgiving outside dry boards." },
+        { ballId: "hh_pearl", rank: "#2 Choice", clock: "5:30 – 6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "With more room outside on a house shot, spreading your index finger adds extra angle to carry corner pins." },
+        { ballId: "obsession", rank: "#3 Choice", clock: "6:00", fingers: "Idx tucked, Pky spread", wrist: "Neutral", note: "Smooth symmetric control if the house shot transitions unevenly." }
+      ],
+      late_burn: [
+        { ballId: "hh_pearl", rank: "#1 Choice", clock: "6:00 – 6:30", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "Go-to Game 3 house-shot ball; clears fried heads and uses the dry outside boards to recover." },
+        { ballId: "obsession", rank: "#2 Choice", clock: "6:30", fingers: "Idx tucked, Pky spread", wrist: "Neutral / Relaxed", note: "Neutral fingers + 6:30 hand position prevent over-hooking when the 39 ft fronts are completely baked." },
+        { ballId: "rst", rank: "#3 Choice", clock: "6:30 – 7:00", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Swing deep from the 4th arrow into the outside dry boards with a firm, straight wrist." }
+      ],
+      urethane: [
+        { ballId: "hh_pearl", rank: "#1 Choice", clock: "5:30 – 6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "On a house shot, swing right around the urethane track into the forgiving outside dry boards." },
+        { ballId: "obsession", rank: "#2 Choice", clock: "6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "Play directly through the urethane carrydown with index spread to maintain pin carry." },
+        { ballId: "rst", rank: "#3 Choice", clock: "6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Move inside the urethane bowler and bounce off the clean outside friction." }
+      ],
+      power_burn: [
+        { ballId: "rst", rank: "#1 Choice", clock: "6:00 – 6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Firm", note: "Move 4–5 boards left into the house oil wall; clears the burnt track and snaps back to the pocket." },
+        { ballId: "hh_pearl", rank: "#2 Choice", clock: "6:00", fingers: "Idx spread, Pky tucked", wrist: "Neutral", note: "Controllable symmetric recovery when the house shot cliff gets exaggerated by rev-dominant players." },
+        { ballId: "hh_solid", rank: "#3 Choice", clock: "6:30", fingers: "Idx tucked, Pky spread", wrist: "Straight / Neutral", note: "16 lb symmetric control from deep inside when pearls over-react off the dry." }
+      ]
+    }
+  }
+};
+const TROUBLESHOOTER = [
+  {
+    id: "flat10",
+    label: "Flat 10-Pin",
+    title: "Flat 10-Pin — Ball Burned Up Early / Deflected",
+    fix: "The ball used its energy in the front part of the lane and hit the pocket weak. Move 2 boards left into oil, straighten your wrist, or switch from an asymmetric to Hammerhead Pearl / Obsession Tour."
+  },
+  {
+    id: "ring10",
+    label: "Ringing 10-Pin",
+    title: "Ringing 10-Pin — Entry Angle Slightly Steep or Late",
+    fix: "You are right around the pocket, just wrapping the 6-pin around the 10. Move your feet 1 board left (or 6 inches back on the approach) without changing balls."
+  },
+  {
+    id: "pin7",
+    label: "7-Pin (Light Pocket)",
+    title: "7-Pin — Light 1–3 Pocket Hit / Deflection",
+    fix: "Ball hit slightly light and failed to drive the 4-pin into the 7. Move 1–2 boards right toward drier friction to help the ball finish stronger, or take a touch of speed off."
+  },
+  {
+    id: "washout",
+    label: "Behind 5-Pin / Washout",
+    title: "Behind the 5-Pin — Hydroplaning Past Breakpoint",
+    fix: "Coverstock is sliding too far on oil or carrydown. Keep your hand at 6:00 (not 5:00), move 2 boards right toward friction, or ball up to Hammerhead Solid / Kingpin Rule (both 16 lbs)."
+  },
+  {
+    id: "high4",
+    label: "4-Pin / High Flush",
+    title: "4-Pin Leave — Reading Friction a Touch Early",
+    fix: "Ball hooked slightly high on the headpin. Move 1–2 boards left with your feet or tuck your index finger / spread your pinky to soften the backend snap."
+  },
+  {
+    id: "brooklyn",
+    label: "Brooklyn / Crossover",
+    title: "Brooklyn — Hooking Much Too Early",
+    fix: "Move 3–4 boards left into oil, ensure your wrist is Straight / Firm (not cupped), and move your hand position closer to 6:30–7:00."
+  }
+];
+
+
+const BALL_LAYOUTS = {
+  benchmark: {
+    id: "benchmark",
+    name: "Benchmark / Mid-Control (e.g. 4 x 4 x 2)",
+    cue: "Predictable mid-lane read with smooth, continuous arc; avoids over-under wet/dry reactions."
+  },
+  strong_early: {
+    id: "strong_early",
+    name: "Strong / Early Roll (e.g. 3.5 x 3.5 x 2)",
+    cue: "Lower pin-to-PAP distance revs up early in heavy oil; watch for early burn-up if fronts dry out."
+  },
+  angular_skid_flip: {
+    id: "angular_skid_flip",
+    name: "Angular / Skid-Flip (e.g. 5 x 4 x 3.5)",
+    cue: "Longer pin-to-PAP distance stores energy through the fronts for sharper backend angle; keep breakpoint inside dry cliff."
+  },
+  pin_down_control: {
+    id: "pin_down_control",
+    name: "Pin-Down / Heavy Control (e.g. 5 x 4 x 5)",
+    cue: "Tames violent backend hook and blends cliffed house or sport transitions smoothly."
+  },
+  two_ls_control: {
+    id: "two_ls_control",
+    name: "2LS Control / No-Thumb (e.g. 4.5 x 4 x 3.5)",
+    cue: "2-hand/no-thumb layout balances flare potential and prevents early hook on medium-to-dry heads."
+  },
+  two_ls_angular: {
+    id: "two_ls_angular",
+    name: "2LS Angular / Delayed Hook (e.g. 5.5 x 4.5 x 4)",
+    cue: "2-hand/no-thumb layout delays hook window for burned lanes and high-rev players."
+  }
+};
+
+const BOWLING_STYLES = {
+  stroker: {
+    id: "stroker",
+    name: "Stroker",
+    cue: "Smooth ball speed with moderate rev rate; relies on clean front-end read and gradual, controllable hook rather than sharp snap.",
+    clockShift: "6:00",
+    fingerDefault: "Idx tucked, Pky spread",
+    wristDefault: "Straight / Firm",
+    boardOffset: 0
+  },
+  two_hander: {
+    id: "two_hander",
+    name: "2-Hander",
+    cue: "Higher rev rate and axis rotation; often benefits from playing deeper inside or using slightly cleaner/controlled coverstocks to avoid over-hooking.",
+    clockShift: "6:30 – 7:00",
+    fingerDefault: "Idx spread, Pky tucked",
+    wristDefault: "Firm / Controlled",
+    boardOffset: 2
+  },
+  tweener: {
+    id: "tweener",
+    name: "Tweener",
+    cue: "Balanced rev rate and ball speed; can play straighter or open angles smoothly without extreme coverstock adjustments.",
+    clockShift: "6:00 – 6:30",
+    fingerDefault: "Idx tucked, Pky spread",
+    wristDefault: "Neutral / Firm",
+    boardOffset: 1
+  },
+  cranker: {
+    id: "cranker",
+    name: "Cranker",
+    cue: "High rev rate with strong backend motion; needs oil volume to keep the ball from hooking early and burning up energy before the pocket.",
+    clockShift: "6:30",
+    fingerDefault: "Idx spread, Pky tucked",
+    wristDefault: "Firm / Loaded",
+    boardOffset: 2
+  }
+};
+
+function mirrorHandText(text, isLeftHanded) {
+  if (!isLeftHanded || typeof text !== "string") return text;
+  const boardToken = "__BOARD_TOKEN__";
+  return text
+    .replace(/boards?/gi, boardToken)
+    .replace(/right/gi, "__TMP_RIGHT__")
+    .replace(/left/gi, "right")
+    .replace(/__TMP_RIGHT__/g, "left")
+    .replaceAll(boardToken, match => match);
+}
+
+function getActiveHandedness() {
+  const heroTitle = document.querySelector(".hero-copy h1");
+  const titleText = heroTitle ? heroTitle.textContent : "";
+  return /left[-\s]?hand/i.test(titleText) ? "LH" : "RH";
+}
+
+const STORAGE_KEY = "strikelab_rh_pro_v19_data";
+
+const THEME_PRESETS = [
+  { id: "purple", label: "Purple Pearl", bg: "#f5f3ff", surface: "#ffffff", surface2: "#ede9fe", accent: "#9333ea", accent2: "#7e22ce", accentText: "#ffffff", border: "rgba(147, 51, 234, 0.24)", glow: "rgba(147, 51, 234, 0.14)" },
+  { id: "green", label: "Emerald Green", bg: "#f0fdf4", surface: "#ffffff", surface2: "#dcfce7", accent: "#16a34a", accent2: "#15803d", accentText: "#ffffff", border: "rgba(22, 163, 74, 0.24)", glow: "rgba(22, 163, 74, 0.14)" },
+  { id: "crimson", label: "Crimson Red", bg: "#fff1f2", surface: "#ffffff", surface2: "#ffe4e6", accent: "#be123c", accent2: "#9f1239", accentText: "#ffffff", border: "rgba(190, 18, 60, 0.24)", glow: "rgba(190, 18, 60, 0.14)" },
+  { id: "orange", label: "Blaze Orange", bg: "#fff7ed", surface: "#ffffff", surface2: "#ffedd5", accent: "#ea580c", accent2: "#c2410c", accentText: "#ffffff", border: "rgba(234, 88, 12, 0.24)", glow: "rgba(234, 88, 12, 0.14)" },
+  { id: "blue", label: "Cobalt Blue", bg: "#f0f9ff", surface: "#ffffff", surface2: "#e0f2fe", accent: "#0284c7", accent2: "#0369a1", accentText: "#ffffff", border: "rgba(2, 132, 199, 0.24)", glow: "rgba(2, 132, 199, 0.14)" },
+  { id: "gold", label: "Amber Gold", bg: "#fefce8", surface: "#ffffff", surface2: "#fef9c3", accent: "#ca8a04", accent2: "#a16207", accentText: "#ffffff", border: "rgba(202, 138, 4, 0.26)", glow: "rgba(202, 138, 4, 0.15)" },
+  { id: "slate", label: "Obsidian / Urethane", bg: "#f8fafc", surface: "#ffffff", surface2: "#e2e8f0", accent: "#334155", accent2: "#0f172a", accentText: "#ffffff", border: "rgba(51, 65, 85, 0.24)", glow: "rgba(51, 65, 85, 0.14)" },
+  { id: "teal", label: "Teal Cyan", bg: "#f0fdfa", surface: "#ffffff", surface2: "#ccfbf1", accent: "#0d9488", accent2: "#0f766e", accentText: "#ffffff", border: "rgba(13, 148, 136, 0.24)", glow: "rgba(13, 148, 136, 0.14)" }
+];
+
+function cloneData(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function makeBallSvgAvatar(name, accentHex) {
+  const initials = (name || "BB").trim().split(/\s+/).slice(0, 2).map(w => w[0] ? w[0].toUpperCase() : "").join("") || "BB";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <defs>
+      <radialGradient id="g" cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+        <stop offset="45%" stop-color="${accentHex}"/>
+        <stop offset="100%" stop-color="#0f172a"/>
+      </radialGradient>
+    </defs>
+    <circle cx="64" cy="64" r="62" fill="url(#g)"/>
+    <circle cx="48" cy="34" r="5" fill="#0f172a" opacity="0.65"/>
+    <circle cx="64" cy="30" r="5" fill="#0f172a" opacity="0.65"/>
+    <circle cx="56" cy="48" r="4" fill="#0f172a" opacity="0.65"/>
+    <text x="64" y="84" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif" font-weight="800" font-size="34" fill="#ffffff">${initials}</text>
+  </svg>`;
+  return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+}
+
+function loadAppData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.balls && Object.keys(parsed.balls).length > 0 && parsed.patterns) {
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn("Could not read localStorage, using default arsenal:", err);
+  }
+  return {
+    balls: cloneData(DEFAULT_BALLS),
+    patterns: cloneData(DEFAULT_PATTERNS)
+  };
+}
+
+let appData = loadAppData();
+let BALLS = appData.balls;
+let PATTERNS = appData.patterns;
+
+function saveAppData() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ balls: BALLS, patterns: PATTERNS }));
+  } catch (err) {
+    showToast("Storage full — try a smaller ball photo.");
+    console.error("localStorage save failed:", err);
+  }
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast-banner");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+}
+
+const firstBallId = Object.keys(BALLS)[0] || "rst";
+let state = {
+  view: "scenarios",
+  patternId: PATTERNS.stone_street ? "stone_street" : Object.keys(PATTERNS)[0],
+  scenarioId: "early_trans",
+  syncedBallId: firstBallId,
+  arsenalBallId: firstBallId,
+  troubleId: "flat10"
+};
+
+let modalState = {
+  selectedThemeIdx: 0,
+  customImgDataUrl: ""
+};
+
+function updateBallCount() {
+  const count = Object.keys(BALLS).length;
+  const el = document.getElementById("hero-ball-count");
+  if (el) el.textContent = `${count} ${count === 1 ? "Ball" : "Balls"}`;
+}
+
+function applyTheme(ballId) {
+  const ball = BALLS[ballId] || Object.values(BALLS)[0];
+  if (!ball) return;
+  state.syncedBallId = ball.id;
+  const root = document.documentElement;
+  root.style.setProperty("--bg", ball.theme.bg);
+  root.style.setProperty("--surface", ball.theme.surface);
+  root.style.setProperty("--surface-2", ball.theme.surface2);
+  root.style.setProperty("--accent", ball.theme.accent);
+  root.style.setProperty("--accent-2", ball.theme.accent2);
+  root.style.setProperty("--accent-text", ball.theme.accentText);
+  root.style.setProperty("--border", ball.theme.border);
+  root.style.setProperty("--glow", ball.theme.glow);
+  document.getElementById("meta-theme").setAttribute("content", ball.theme.bg);
+  document.getElementById("pill-ball-img").src = ball.img;
+  document.getElementById("pill-ball-name").textContent = ball.name;
+}
+
+function renderPatterns() {
+  const container = document.getElementById("pattern-buttons");
+  container.innerHTML = Object.values(PATTERNS).map(p => `
+    <button type="button" class="chip-btn ${state.patternId === p.id ? "active" : ""}"
+      data-action="select-pattern" data-id="${p.id}" aria-pressed="${state.patternId === p.id}">
+      ${p.name}
+    </button>
+  `).join("");
+  const pat = PATTERNS[state.patternId];
+  document.getElementById("pattern-tag").textContent = pat.name;
+  document.getElementById("pattern-banner").innerHTML = `
+    <div class="pattern-specs">${pat.specs}</div>
+    <div>${pat.summary}</div>
+  `;
+}
+
+
+function renderBowlingStyle() {
+  const container = document.getElementById("style-buttons");
+  if (!container) return;
+  const activeStyle = BOWLING_STYLES[state.bowlingStyle] || BOWLING_STYLES.stroker;
+  const isLH = getActiveHandedness() === "LH";
+
+  container.innerHTML = Object.values(BOWLING_STYLES).map(st => `
+    <button type="button" class="chip-btn ${state.bowlingStyle === st.id ? "active" : ""}"
+      data-action="select-style" data-id="${st.id}" aria-pressed="${state.bowlingStyle === st.id}">
+      ${st.name}
+    </button>
+  `).join("");
+
+  const banner = document.getElementById("style-banner");
+  if (banner) {
+    banner.innerHTML = `
+      <div class="pattern-specs">
+        <span>Style: ${activeStyle.name}</span>
+        <span>Default Clock: ${activeStyle.clockShift}</span>
+        <span>Default Fingers: ${activeStyle.fingerDefault}</span>
+      </div>
+      <div>${mirrorHandText(activeStyle.cue, isLH)}</div>
+    `;
+  }
+}
+
+function renderScenarios() {
+  const btnContainer = document.getElementById("scenario-buttons");
+  btnContainer.innerHTML = SCENARIO_META.map(s => `
+    <button type="button" class="chip-btn ${state.scenarioId === s.id ? "active" : ""}"
+      data-action="select-scenario" data-id="${s.id}" aria-pressed="${state.scenarioId === s.id}">
+      ${s.name}
+    </button>
+  `).join("");
+  const pat = PATTERNS[state.patternId];
+  const picks = (pat.scenarios[state.scenarioId] || []).filter(p => BALLS[p.ballId]);
+  const grid = document.getElementById("picks-grid");
+  if (picks.length === 0) {
+    grid.innerHTML = `<div class="section-box" style="grid-column:1/-1;text-align:center;color:var(--muted);">No balls assigned to this scenario yet. Open <strong>My Arsenal</strong> to assign or add a ball.</div>`;
+    return;
+  }
+  grid.innerHTML = picks.map(pick => {
+    const ball = BALLS[pick.ballId];
+    const isSynced = state.syncedBallId === ball.id;
+    return `
+      <button type="button" class="pick-card ${isSynced ? "synced" : ""}"
+        data-action="sync-ball" data-id="${ball.id}" aria-pressed="${isSynced}">
+        <div class="card-top">
+          <img src="${ball.img}" alt="${ball.name}" class="ball-avatar">
+          <div>
+            <span class="rank-badge">${pick.rank} ${isSynced ? "• Theme Active" : ""}</span>
+            <div class="ball-title">${ball.name}</div>
+            <div class="ball-meta">${ball.brand} &bull; ${ball.weight} &bull; ${(BOWLING_STYLES[ball.style] || BOWLING_STYLES.stroker).name} &bull; ${ball.core}${ball.layoutSpec ? " &bull; " + ball.layoutSpec : ""}</div>
+          </div>
+        </div>
+        <div class="telemetry">
+          <div class="tel-item"><span>Clock</span><strong>${pick.clock}</strong></div>
+          <div class="tel-item"><span>Fingers</span><strong>${pick.fingers}</strong></div>
+          <div class="tel-item"><span>Wrist</span><strong>${pick.wrist}</strong></div>
+        </div>
+        <div class="card-note">${mirrorHandText(pick.note, getActiveHandedness() === "LH")}</div>
+        <div class="card-note" style="color:var(--accent-2);font-weight:600;">${mirrorHandText((BOWLING_STYLES[ball.style] || BOWLING_STYLES.stroker).name + " cue: " + (BOWLING_STYLES[ball.style] || BOWLING_STYLES.stroker).cue, getActiveHandedness() === "LH")}</div>
+        <div class="card-note" style="color:var(--text);font-weight:600;border-top:1px dashed var(--border);padding-top:6px;">Layout (${ball.layoutSpec || (BALL_LAYOUTS[ball.layout] || BALL_LAYOUTS.benchmark).name}): ${mirrorHandText((BALL_LAYOUTS[ball.layout] || BALL_LAYOUTS.benchmark).cue, getActiveHandedness() === "LH")}</div>
+      </button>
+    `;
+  }).join("");
+}
+
+function renderTroubleshooter() {
+  const btnContainer = document.getElementById("trouble-buttons");
+  btnContainer.innerHTML = TROUBLESHOOTER.map(t => `
+    <button type="button" class="chip-btn ${state.troubleId === t.id ? "active" : ""}"
+      data-action="select-trouble" data-id="${t.id}" aria-pressed="${state.troubleId === t.id}">
+      ${t.label}
+    </button>
+  `).join("");
+  const item = TROUBLESHOOTER.find(t => t.id === state.troubleId);
+  document.getElementById("trouble-answer").innerHTML = `
+    <h3>${item.title}</h3>
+    <p>${mirrorHandText(item.fix, getActiveHandedness() === "LH")}</p>
+  `;
+}
+
+function renderArsenal() {
+  updateBallCount();
+  const ballList = Object.values(BALLS);
+  if (!BALLS[state.arsenalBallId] && ballList.length > 0) {
+    state.arsenalBallId = ballList[0].id;
+  }
+  const btnContainer = document.getElementById("arsenal-buttons");
+  btnContainer.innerHTML = ballList.map(b => `
+    <button type="button" class="chip-btn ${state.arsenalBallId === b.id ? "active" : ""}"
+      data-action="select-arsenal-ball" data-id="${b.id}" aria-pressed="${state.arsenalBallId === b.id}">
+      <img src="${b.img}" alt="">
+      <span>${b.name}</span>
+    </button>
+  `).join("");
+
+  const ball = BALLS[state.arsenalBallId];
+  if (!ball) {
+    document.getElementById("arsenal-detail").innerHTML = `<p style="color:var(--muted);">No balls in bag. Click <strong>+ Add Ball</strong> above to add one.</p>`;
+    return;
+  }
+  const pat = PATTERNS[state.patternId];
+  const usages = [];
+  SCENARIO_META.forEach(s => {
+    const picks = pat.scenarios[s.id] || [];
+    picks.forEach(p => {
+      if (p.ballId === ball.id) {
+        usages.push({ scenario: s, pick: p });
+      }
+    });
+  });
+
+  const canDelete = ballList.length > 1;
+  document.getElementById("arsenal-detail").innerHTML = `
+    <div class="arsenal-header" style="justify-content:space-between;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
+        <img src="${ball.img}" alt="${ball.name}">
+        <div class="arsenal-header-info">
+          <span class="rank-badge">${ball.brand} &bull; ${ball.weight}</span>
+          <h2>${ball.name}</h2>
+          <p>${(BOWLING_STYLES[ball.style] || BOWLING_STYLES.stroker).name} &bull; ${ball.core} &bull; ${ball.cover}</p><p style="font-size:0.78rem;color:var(--accent-2);font-weight:700;margin-top:3px;">Layout: ${ball.layoutSpec || (BALL_LAYOUTS[ball.layout] || BALL_LAYOUTS.benchmark).name}</p>
+        </div>
+      </div>
+      <div class="section-actions">
+        <button type="button" class="btn-secondary" data-action="open-ball-modal" data-mode="edit" data-id="${ball.id}">Edit Ball</button>
+        ${canDelete ? `<button type="button" class="btn-danger" data-action="delete-ball" data-id="${ball.id}">Delete</button>` : ""}
+      </div>
+    </div>
+    <div class="section-label"><span>Where It Fits on ${pat.name} (Tap to Jump)</span></div>
+    <div class="scenario-list">
+      ${usages.length > 0 ? usages.map(u => `
+        <button type="button" class="scenario-row" data-action="jump-scenario"
+          data-scenario="${u.scenario.id}" data-ball="${ball.id}">
+          <div>
+            <strong>${u.scenario.name} (${u.pick.rank})</strong>
+            <div style="font-size:0.8rem;color:var(--muted);margin-top:2px;">
+              Clock: ${u.pick.clock} &bull; Fingers: ${u.pick.fingers} &bull; Wrist: ${u.pick.wrist}
+            </div>
+          </div>
+          <span style="color:var(--accent-2);font-weight:800;font-size:0.82rem;">Open &rarr;</span>
+        </button>
+      `).join("") : `<div style="font-size:0.85rem;color:var(--muted);padding:10px;background:var(--surface-2);border-radius:10px;">Not currently slotted in any ${pat.name} scenario. Click <strong>Edit Ball</strong> to assign it to a lane condition.</div>`}
+    </div>
+  `;
+}
+
+function setView(viewName) {
+  state.view = viewName;
+  document.getElementById("view-scenarios").classList.toggle("hidden", viewName !== "scenarios");
+  document.getElementById("view-arsenal").classList.toggle("hidden", viewName !== "arsenal");
+  document.getElementById("nav-scenarios").classList.toggle("active", viewName === "scenarios");
+  document.getElementById("nav-arsenal").classList.toggle("active", viewName === "arsenal");
+}
+
+/* --- MODAL & FORM LOGIC --- */
+function renderThemeSwatches() {
+  const container = document.getElementById("theme-swatches");
+  container.innerHTML = THEME_PRESETS.map((t, idx) => `
+    <button type="button" class="swatch-btn ${modalState.selectedThemeIdx === idx ? "selected" : ""}"
+      style="background:${t.accent};" title="${t.label}" aria-label="${t.label}"
+      data-action="pick-swatch" data-idx="${idx}"></button>
+  `).join("");
+}
+
+function updatePhotoPreview() {
+  const preview = document.getElementById("form-photo-preview");
+  const nameVal = document.getElementById("form-ball-name").value || "New Ball";
+  const preset = THEME_PRESETS[modalState.selectedThemeIdx] || THEME_PRESETS[0];
+  preview.src = modalState.customImgDataUrl || makeBallSvgAvatar(nameVal, preset.accent);
+}
+
+
+function buildChromeCardPrompt() {
+  const pat = PATTERNS[state.patternId] || Object.values(PATTERNS)[0];
+  const currentBallIds = Object.keys(BALLS);
+  const sampleBall = BALLS[state.arsenalBallId] || BALLS[currentBallIds[0]];
+  const scenarioIds = SCENARIO_META.map(s => s.id);
+  const validThemeKeys = THEME_PRESETS.map(t => t.id);
+
+  return [
+    "You are updating a Right-Handed (RH) bowling arsenal & lane-transition app.",
+    "NOTE: If a photo of the bowling ball showing its pin, CG, mass bias (if asymmetric), and finger/thumb holes is attached, read the drill layout (Dual Angle or 2LS pin-to-PAP distance, pin buffer, and pin-up/pin-down orientation) and tailor the coaching feedback cards accordingly.",
+    `Active Pattern: ${pat.name} (${pat.specs})`,
+    `Existing Ball IDs in Bag: ${currentBallIds.join(", ")}`,
+    `Valid Scenario IDs: ${scenarioIds.join(", ")}`,
+    `Valid Theme Keys: ${validThemeKeys.join(", ")}`,
+    "",
+    "TASK: [Describe the new ball(s), updated card telemetry, or scenario lineup changes here]",
+    "",
+    "Return ONLY valid JSON (no markdown fences, no extra commentary) using this exact structure:",
+    JSON.stringify({
+      balls: [
+        {
+          id: "unique_ball_id",
+          name: sampleBall ? sampleBall.name : "Ball Name",
+          brand: sampleBall ? sampleBall.brand : "Brand",
+          weight: sampleBall ? sampleBall.weight : "15 lbs",
+          style: sampleBall && sampleBall.style ? sampleBall.style : "stroker",
+          layout: sampleBall && sampleBall.layout ? sampleBall.layout : "benchmark",
+          layoutSpec: sampleBall && sampleBall.layoutSpec ? sampleBall.layoutSpec : "4.5 x 4 x 2.5 (Pin Up)",
+          core: sampleBall ? sampleBall.core : "Core Type",
+          cover: sampleBall ? sampleBall.cover : "Coverstock & Finish",
+          themeId: "purple"
+        }
+      ],
+      patternId: pat.id,
+      updates: [
+        {
+          scenarioId: "early_trans",
+          rank: "#1 Choice",
+          ballId: "unique_ball_id",
+          clock: "6:00 - 6:30",
+          fingers: "Idx tucked, Pky spread",
+          wrist: "Straight / Firm",
+          note: "Concise 1-2 sentence on-lane execution note."
+        }
+      ]
+    }, null, 2)
+  ].join("\n");
+}
+
+function refreshAiPromptBox() {
+  const box = document.getElementById("ai-generated-prompt");
+  if (box) box.value = buildChromeCardPrompt();
+}
+
+function resolveThemeFromKey(keyOrObj) {
+  if (keyOrObj && typeof keyOrObj === "object" && keyOrObj.accent) {
+    return keyOrObj;
+  }
+  const found = THEME_PRESETS.find(t => t.id === String(keyOrObj || "").toLowerCase());
+  return found || THEME_PRESETS[0];
+}
+
+function applyJsonPayload(rawText) {
+  const statusEl = document.getElementById("ai-helper-status");
+  const cleaned = rawText.trim().replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
+  if (!cleaned) {
+    if (statusEl) statusEl.textContent = "Paste JSON from Chrome first.";
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    if (statusEl) statusEl.textContent = "JSON syntax error: " + err.message;
+    showToast("Invalid JSON — check syntax");
+    return;
+  }
+
+  let importedCount = 0;
+
+  // Case A: Full export object { balls: {...}, patterns: {...} }
+  if (parsed && parsed.balls && !Array.isArray(parsed.balls) && parsed.patterns) {
+    BALLS = parsed.balls;
+    PATTERNS = parsed.patterns;
+    importedCount = Object.keys(BALLS).length;
+  } else {
+    // Case B: Card helper format { balls: [...], patternId, updates: [...] } or single ball/update
+    const ballList = Array.isArray(parsed.balls) ? parsed.balls : (parsed.name ? [parsed] : []);
+    ballList.forEach(item => {
+      if (!item || !item.name) return;
+      const id = (item.id || item.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")) || ("ball_" + Date.now().toString(36));
+      const preset = resolveThemeFromKey(item.themeId || item.theme);
+      const existing = BALLS[id];
+      const imgUrl = (item.img && item.img.startsWith("data:")) ? item.img : (existing && existing.img ? existing.img : makeBallSvgAvatar(item.name, preset.accent));
+      BALLS[id] = {
+        id,
+        name: String(item.name).trim(),
+        brand: String(item.brand || (existing && existing.brand) || "Custom").trim(),
+        weight: String(item.weight || (existing && existing.weight) || "15 lbs").trim(),
+        style: BOWLING_STYLES[item.style] ? item.style : ((existing && existing.style) || "stroker"),
+        layout: BALL_LAYOUTS[item.layout] ? item.layout : ((existing && existing.layout) || "benchmark"),
+        layoutSpec: String(item.layoutSpec || (existing && existing.layoutSpec) || "").trim(),
+        core: String(item.core || (existing && existing.core) || "Reactive Core").trim(),
+        cover: String(item.cover || (existing && existing.cover) || "Reactive Coverstock").trim(),
+        img: imgUrl,
+        theme: {
+          bg: preset.bg,
+          surface: preset.surface,
+          surface2: preset.surface2,
+          accent: preset.accent,
+          accent2: preset.accent2,
+          accentText: preset.accentText,
+          border: preset.border,
+          glow: preset.glow
+        }
+      };
+      importedCount++;
+      state.arsenalBallId = id;
+    });
+
+    const targetPatternId = (parsed.patternId && PATTERNS[parsed.patternId]) ? parsed.patternId : state.patternId;
+    const pat = PATTERNS[targetPatternId];
+    const updates = Array.isArray(parsed.updates) ? parsed.updates : [];
+    updates.forEach(u => {
+      if (!u || !u.scenarioId || !u.ballId || !pat.scenarios[u.scenarioId]) return;
+      if (!BALLS[u.ballId]) return;
+      const list = pat.scenarios[u.scenarioId];
+      const cardEntry = {
+        ballId: u.ballId,
+        rank: u.rank || "#1 Choice",
+        clock: u.clock || "6:00",
+        fingers: u.fingers || "Idx tucked, Pky spread",
+        wrist: u.wrist || "Neutral / Firm",
+        note: u.note || "Updated via AI Card Helper."
+      };
+      const existingIdx = list.findIndex(x => x.ballId === u.ballId);
+      if (existingIdx >= 0) {
+        list[existingIdx] = cardEntry;
+      } else {
+        list.push(cardEntry);
+      }
+      importedCount++;
+    });
+  }
+
+  if (importedCount === 0) {
+    if (statusEl) statusEl.textContent = "No valid ball or card updates found in JSON.";
+    return;
+  }
+
+  saveAppData();
+  const activeId = BALLS[state.arsenalBallId] ? state.arsenalBallId : Object.keys(BALLS)[0];
+  applyTheme(activeId);
+  renderPatterns();
+  renderScenarios();
+  renderArsenal();
+  if (statusEl) statusEl.textContent = `Applied ${importedCount} item(s) and saved to localStorage.`;
+  showToast("Updated cards saved to device!");
+}
+
+function openBallModal(mode, ballId) {
+  const modal = document.getElementById("ball-modal");
+  const pat = PATTERNS[state.patternId];
+  document.getElementById("assign-pattern-name").textContent = pat.name;
+  document.getElementById("form-ball-photo").value = "";
+
+  if (mode === "edit" && ballId && BALLS[ballId]) {
+    const b = BALLS[ballId];
+    document.getElementById("ball-modal-title").textContent = `Edit ${b.name}`;
+    document.getElementById("form-ball-id").value = b.id;
+    document.getElementById("form-ball-name").value = b.name;
+    document.getElementById("form-ball-brand").value = b.brand;
+    document.getElementById("form-ball-weight").value = b.weight;
+    document.getElementById("form-ball-style").value = b.style || "stroker";
+    document.getElementById("form-ball-layout").value = b.layout || "benchmark";
+    document.getElementById("form-ball-layout-spec").value = b.layoutSpec || "";
+    document.getElementById("form-ball-core").value = b.core;
+    document.getElementById("form-ball-cover").value = b.cover;
+    modalState.customImgDataUrl = b.img;
+    const matchIdx = THEME_PRESETS.findIndex(p => p.accent.toLowerCase() === b.theme.accent.toLowerCase());
+    modalState.selectedThemeIdx = matchIdx >= 0 ? matchIdx : 0;
+
+    // Find existing pick telemetry if assigned anywhere on active pattern
+    let existingPick = null;
+    for (const s of SCENARIO_META) {
+      const found = (pat.scenarios[s.id] || []).find(p => p.ballId === b.id);
+      if (found) { existingPick = found; break; }
+    }
+    document.getElementById("form-ball-clock").value = existingPick ? existingPick.clock : "6:00";
+    document.getElementById("form-ball-fingers").value = existingPick ? existingPick.fingers : "Idx tucked, Pky spread";
+    document.getElementById("form-ball-wrist").value = existingPick ? existingPick.wrist : "Neutral / Firm";
+    document.getElementById("form-ball-note").value = existingPick ? existingPick.note : "";
+  } else {
+    document.getElementById("ball-modal-title").textContent = "Add Bowling Ball";
+    document.getElementById("form-ball-id").value = "";
+    document.getElementById("form-ball-name").value = "";
+    document.getElementById("form-ball-brand").value = "";
+    document.getElementById("form-ball-weight").value = "15 lbs";
+    document.getElementById("form-ball-style").value = "stroker";
+    document.getElementById("form-ball-layout").value = "benchmark";
+    document.getElementById("form-ball-layout-spec").value = "";
+    document.getElementById("form-ball-core").value = "";
+    document.getElementById("form-ball-cover").value = "";
+    modalState.customImgDataUrl = "";
+    modalState.selectedThemeIdx = 0;
+    document.getElementById("form-ball-clock").value = "6:00";
+    document.getElementById("form-ball-fingers").value = "Idx tucked, Pky spread";
+    document.getElementById("form-ball-wrist").value = "Neutral / Firm";
+    document.getElementById("form-ball-note").value = "";
+  }
+
+  // Render scenario rank selectors for the active pattern
+  const assignContainer = document.getElementById("scenario-assignments");
+  assignContainer.innerHTML = SCENARIO_META.map(s => {
+    const picks = pat.scenarios[s.id] || [];
+    const idx = ballId ? picks.findIndex(p => p.ballId === ballId) : -1;
+    const currentVal = idx === 0 ? "0" : idx === 1 ? "1" : idx === 2 ? "2" : idx > 2 ? "append" : "none";
+    return `
+      <div class="assign-row">
+        <span>${s.name}</span>
+        <select data-scenario-assign="${s.id}">
+          <option value="none" ${currentVal === "none" ? "selected" : ""}>Not in lineup</option>
+          <option value="0" ${currentVal === "0" ? "selected" : ""}>#1 Choice</option>
+          <option value="1" ${currentVal === "1" ? "selected" : ""}>#2 Choice</option>
+          <option value="2" ${currentVal === "2" ? "selected" : ""}>#3 Choice</option>
+          <option value="append" ${currentVal === "append" ? "selected" : ""}>#4+ Bench</option>
+        </select>
+      </div>
+    `;
+  }).join("");
+
+  renderThemeSwatches();
+  updatePhotoPreview();
+  modal.classList.remove("hidden");
+  document.getElementById("form-ball-name").focus();
+}
+
+function closeBallModal() {
+  document.getElementById("ball-modal").classList.add("hidden");
+}
+
+function resizeImageFileToDataUrl(file, maxDim = 160) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = maxDim;
+        canvas.height = maxDim;
+        const ctx = canvas.getContext("2d");
+        const scale = Math.max(maxDim / img.width, maxDim / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        ctx.drawImage(img, (maxDim - w) / 2, (maxDim - h) / 2, w, h);
+        resolve(canvas.toDataURL("image/webp", 0.82));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+
+document.getElementById("form-ball-style").addEventListener("change", (e) => {
+  const st = BOWLING_STYLES[e.target.value];
+  if (!st) return;
+  if (!document.getElementById("form-ball-id").value.trim()) {
+    document.getElementById("form-ball-clock").value = st.clockShift;
+    document.getElementById("form-ball-fingers").value = st.fingerDefault;
+    document.getElementById("form-ball-wrist").value = st.wristDefault;
+  }
+});
+
+document.getElementById("form-ball-name").addEventListener("input", () => {
+  if (!modalState.customImgDataUrl || modalState.customImgDataUrl.startsWith("data:image/svg+xml")) {
+    modalState.customImgDataUrl = "";
+    updatePhotoPreview();
+  }
+});
+
+document.getElementById("form-ball-photo").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    modalState.customImgDataUrl = await resizeImageFileToDataUrl(file, 160);
+    updatePhotoPreview();
+  } catch (err) {
+    showToast("Could not process image.");
+  }
+});
+
+document.getElementById("ball-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const existingId = document.getElementById("form-ball-id").value.trim();
+  const name = document.getElementById("form-ball-name").value.trim();
+  const brand = document.getElementById("form-ball-brand").value.trim();
+  if (!name || !brand) return;
+
+  const weight = document.getElementById("form-ball-weight").value;
+  const style = document.getElementById("form-ball-style").value || "stroker";
+  const layout = document.getElementById("form-ball-layout").value || "benchmark";
+  const layoutSpec = document.getElementById("form-ball-layout-spec").value.trim();
+  const core = document.getElementById("form-ball-core").value.trim() || "Reactive Core";
+  const cover = document.getElementById("form-ball-cover").value.trim() || "Reactive Coverstock";
+  const preset = THEME_PRESETS[modalState.selectedThemeIdx] || THEME_PRESETS[0];
+  const imgUrl = modalState.customImgDataUrl || makeBallSvgAvatar(name, preset.accent);
+
+  const id = existingId || ("ball_" + Date.now().toString(36));
+  BALLS[id] = {
+    id,
+    name,
+    brand,
+    weight,
+    style,
+    layout,
+    layoutSpec,
+    core,
+    cover,
+    img: imgUrl,
+    theme: {
+      bg: preset.bg,
+      surface: preset.surface,
+      surface2: preset.surface2,
+      accent: preset.accent,
+      accent2: preset.accent2,
+      accentText: preset.accentText,
+      border: preset.border,
+      glow: preset.glow
+    }
+  };
+
+  // Update scenario slots for the active pattern
+  const clock = document.getElementById("form-ball-clock").value.trim() || "6:00";
+  const fingers = document.getElementById("form-ball-fingers").value.trim() || "Idx tucked, Pky spread";
+  const wrist = document.getElementById("form-ball-wrist").value.trim() || "Neutral / Firm";
+  const note = document.getElementById("form-ball-note").value.trim() || `${weight} ${cover} — custom arsenal option.`;
+
+  const pat = PATTERNS[state.patternId];
+  document.querySelectorAll("[data-scenario-assign]").forEach(sel => {
+    const scenId = sel.dataset.scenarioAssign;
+    const slotChoice = sel.value;
+    let list = (pat.scenarios[scenId] || []).filter(p => p.ballId !== id);
+    if (slotChoice !== "none") {
+      const entry = { ballId: id, rank: "#1 Choice", clock, fingers, wrist, note };
+      if (slotChoice === "append") {
+        list.push(entry);
+      } else {
+        const pos = Math.min(parseInt(slotChoice, 10), list.length);
+        list.splice(pos, 0, entry);
+      }
+    }
+    list.forEach((item, idx) => {
+      item.rank = `#${idx + 1} Choice`;
+    });
+    pat.scenarios[scenId] = list;
+  });
+
+  state.arsenalBallId = id;
+  saveAppData();
+  applyTheme(id);
+  renderScenarios();
+  renderArsenal();
+  closeBallModal();
+  showToast(existingId ? `Updated ${name}` : `Added ${name} to device`);
+});
+
+document.getElementById("import-file-input").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const parsed = JSON.parse(ev.target.result);
+      if (!parsed || !parsed.balls || !parsed.patterns) {
+        throw new Error("Invalid backup format");
+      }
+      BALLS = parsed.balls;
+      PATTERNS = parsed.patterns;
+      saveAppData();
+      const firstId = Object.keys(BALLS)[0];
+      state.arsenalBallId = firstId;
+      applyTheme(firstId);
+      renderPatterns();
+      renderScenarios();
+      renderArsenal();
+      showToast("Arsenal imported & saved!");
+    } catch (err) {
+      showToast("Invalid JSON backup file.");
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+document.addEventListener("click", (e) => {
+  if (e.target.id === "ball-modal") {
+    closeBallModal();
+    return;
+  }
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const action = btn.dataset.action;
+  if (action === "nav-view") {
+    setView(btn.dataset.view);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (action === "go-adjustments") {
+    setView("scenarios");
+    const el = document.getElementById("adjustments");
+    if (el) el.scrollIntoView({ behavior: "smooth" });
+  } else if (action === "select-pattern") {
+    state.patternId = btn.dataset.id;
+    const pat = PATTERNS[state.patternId];
+    const picks = pat.scenarios[state.scenarioId];
+    if (picks && picks[0] && BALLS[picks[0].ballId]) applyTheme(picks[0].ballId);
+    renderPatterns();
+    renderScenarios();
+    renderArsenal();
+  } else if (action === "select-scenario") {
+    state.scenarioId = btn.dataset.id;
+    const pat = PATTERNS[state.patternId];
+    const picks = pat.scenarios[state.scenarioId];
+    if (picks && picks[0] && BALLS[picks[0].ballId]) applyTheme(picks[0].ballId);
+    renderScenarios();
+  } else if (action === "sync-ball") {
+    applyTheme(btn.dataset.id);
+    renderScenarios();
+  } else if (action === "select-trouble") {
+    state.troubleId = btn.dataset.id;
+    renderTroubleshooter();
+  } else if (action === "select-arsenal-ball") {
+    state.arsenalBallId = btn.dataset.id;
+    applyTheme(btn.dataset.id);
+    renderArsenal();
+  } else if (action === "jump-scenario") {
+    state.scenarioId = btn.dataset.scenario;
+    applyTheme(btn.dataset.ball);
+    setView("scenarios");
+    renderScenarios();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (action === "open-ball-modal") {
+    openBallModal(btn.dataset.mode, btn.dataset.id);
+  } else if (action === "close-ball-modal") {
+    closeBallModal();
+  } else if (action === "pick-swatch") {
+    modalState.selectedThemeIdx = parseInt(btn.dataset.idx, 10);
+    renderThemeSwatches();
+    if (!modalState.customImgDataUrl || modalState.customImgDataUrl.startsWith("data:image/svg+xml")) {
+      modalState.customImgDataUrl = "";
+      updatePhotoPreview();
+    }
+  } else if (action === "delete-ball") {
+    const id = btn.dataset.id;
+    const target = BALLS[id];
+    if (!target || Object.keys(BALLS).length <= 1) return;
+    if (!confirm(`Remove "${target.name}" from your local bag?`)) return;
+    delete BALLS[id];
+    Object.values(PATTERNS).forEach(pat => {
+      Object.keys(pat.scenarios).forEach(scenId => {
+        pat.scenarios[scenId] = pat.scenarios[scenId].filter(p => p.ballId !== id);
+        pat.scenarios[scenId].forEach((item, idx) => { item.rank = `#${idx + 1} Choice`; });
+      });
+    });
+    saveAppData();
+    const nextId = Object.keys(BALLS)[0];
+    state.arsenalBallId = nextId;
+    applyTheme(nextId);
+    renderScenarios();
+    renderArsenal();
+    showToast(`Removed ${target.name}`);
+  } else if (action === "export-backup") {
+    const blob = new Blob([JSON.stringify({ balls: BALLS, patterns: PATTERNS }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "strikelab-arsenal-backup.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Downloaded JSON backup");
+  } else if (action === "toggle-ai-helper") {
+    const panel = document.getElementById("ai-card-helper");
+    if (panel) {
+      const willShow = panel.classList.contains("hidden");
+      panel.classList.toggle("hidden", !willShow);
+      if (willShow) {
+        refreshAiPromptBox();
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  } else if (action === "refresh-ai-prompt") {
+    refreshAiPromptBox();
+    showToast("Prompt refreshed for active pattern");
+  } else if (action === "copy-ai-prompt") {
+    refreshAiPromptBox();
+    const text = document.getElementById("ai-generated-prompt").value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => showToast("Chrome prompt copied!")).catch(() => showToast("Select & copy prompt box"));
+    } else {
+      showToast("Select & copy prompt box");
+    }
+  } else if (action === "apply-pasted-json") {
+    const raw = document.getElementById("ai-json-paste").value;
+    applyJsonPayload(raw);
+  } else if (action === "clear-ai-paste") {
+    document.getElementById("ai-json-paste").value = "";
+    const st = document.getElementById("ai-helper-status");
+    if (st) st.textContent = "";
+  } else if (action === "trigger-import") {
+    document.getElementById("import-file-input").click();
+  } else if (action === "reset-defaults") {
+    if (!confirm("Reset your bag and pattern lineups back to the original 6-ball setup?")) return;
+    localStorage.removeItem(STORAGE_KEY);
+    BALLS = cloneData(DEFAULT_BALLS);
+    PATTERNS = cloneData(DEFAULT_PATTERNS);
+    state.arsenalBallId = "rst";
+    applyTheme("rst");
+    renderPatterns();
+    renderScenarios();
+    renderArsenal();
+    showToast("Restored default 6-ball arsenal");
+  }
+});
+
+applyTheme(state.syncedBallId);
+renderPatterns();
+renderScenarios();
+renderTroubleshooter();
+renderArsenal();
+</script>
+</body>
+</html>
