@@ -564,3 +564,419 @@ function deleteCurrentPattern() {
   renderAll();
   showToast("Pattern deleted");
 }
+const CONDITIONS = [
+  { id: "fresh", label: "Fresh Oil (Game 1)" },
+  { id: "transition", label: "Early Transition (Game 2)" },
+  { id: "carrydown", label: "Carrydown / Push" },
+  { id: "burn", label: "Burned Heads / Cliffed" },
+  { id: "torched", label: "Heavy Burn (Late)" }
+];
+
+const TROUBLE_ITEMS = [
+  {
+    id: "flat10",
+    label: "Flat 10 / Weak 7",
+    rh: "Ball is burning up early in friction and deflecting. Move 2 boards LEFT with feet + 1 board LEFT at arrows (or loft 1-2 ft) to save energy for the pins.",
+    lh: "Ball is burning up early in friction and deflecting. Move 2 boards RIGHT with feet + 1 board RIGHT at arrows (or loft 1-2 ft) to save energy for the pins."
+  },
+  {
+    id: "ring10",
+    label: "Ringing 10 / 7",
+    rh: "Ball is driving slightly too late with steep entry angle. Move 1 board RIGHT with feet (or drop hand set from 6:00 to 5:30) to get into a roll earlier.",
+    lh: "Ball is driving slightly too late with steep entry angle. Move 1 board LEFT with feet (or drop hand set from 6:00 to 6:30) to get into a roll earlier."
+  },
+  {
+    id: "high",
+    label: "Brooklyn / High Flush",
+    rh: "Hooking too early in the midlane. Move 3 boards LEFT with feet + 2 boards LEFT at arrows, or switch down to your cleaner/pearl ball.",
+    lh: "Hooking too early in the midlane. Move 3 boards RIGHT with feet + 2 boards RIGHT at arrows, or switch down to your cleaner/pearl ball."
+  },
+  {
+    id: "light",
+    label: "Light Pocket / Washout",
+    rh: "Skidding past the breakpoint. Move 2 boards RIGHT with feet + 1 board RIGHT at arrows, or slow ball speed by ~0.5 mph.",
+    lh: "Skidding past the breakpoint. Move 2 boards LEFT with feet + 1 board LEFT at arrows, or slow ball speed by ~0.5 mph."
+  },
+  {
+    id: "split",
+    label: "4-9 / 3-6-10 Split",
+    rh: "Coming in behind the headpin or hitting flat. Move 2 boards LEFT with feet only (keep target) to soften entry angle.",
+    lh: "Coming in behind the headpin or hitting flat. Move 2 boards RIGHT with feet only (keep target) to soften entry angle."
+  }
+];
+
+function renderStrategy() {
+  const patPills = document.getElementById("strategyPatternPills");
+  patPills.innerHTML = "";
+  state.patterns.forEach(p => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pill" + (p.id === state.activePatternId ? " active" : "");
+    btn.textContent = p.name;
+    btn.onclick = () => {
+      state.activePatternId = p.id;
+      saveState();
+      renderAll();
+    };
+    patPills.appendChild(btn);
+  });
+
+  const activePat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  document.getElementById("activePatternSpecs").textContent = activePat ? (activePat.specs || "Tap AI Sync to fetch lane telemetry & game plans.") : "";
+
+  const condPills = document.getElementById("strategyCondPills");
+  condPills.innerHTML = "";
+  CONDITIONS.forEach(c => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pill" + (c.id === state.activeCond ? " active" : "");
+    btn.textContent = c.label;
+    btn.onclick = () => {
+      state.activeCond = c.id;
+      saveState();
+      renderStrategy();
+    };
+    condPills.appendChild(btn);
+  });
+
+  // Per-pattern feedback log
+  const logs = (activePat && state.feedbackByPattern[activePat.id]) || [];
+  const fbBox = document.getElementById("patternFeedbackBox");
+  if (logs.length > 0) {
+    fbBox.style.display = "block";
+    document.getElementById("patternFeedbackText").textContent = logs.join(" | ");
+  } else {
+    fbBox.style.display = "none";
+  }
+
+  // Render strategy cards
+  const cardsEl = document.getElementById("strategyCards");
+  cardsEl.innerHTML = "";
+  const patRecs = activePat ? state.recs[activePat.id] : null;
+  const rows = patRecs && patRecs[state.activeCond] ? patRecs[state.activeCond] : [];
+
+  if (!rows.length) {
+    cardsEl.innerHTML = `<div class="card"><h3 class="card-title" style="font-size:18px;">No Synced Plan for ${escapeHtml(activePat ? activePat.name : "Pattern")} Yet</h3><p class="card-sub">Open AI Sync to generate tailored board lines, hand positions, and ball rankings for this pattern.</p><button class="btn btn-primary" onclick="switchTab('sync')">Go to AI Sync</button></div>`;
+  } else {
+    rows.forEach((r, idx) => {
+      const ball = state.balls.find(b => b.id === r[0]) || state.balls[0];
+      if (!ball) return;
+      const rankLabel = state.balls.length === 1 ? `Line Option #${idx + 1}` : `#${idx + 1} Recommended Ball`;
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <span class="rank-badge">${rankLabel}</span>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+          <div class="ball-thumb" style="width:44px;height:44px;">
+            ${ball.logoImg ? `<img src="${ball.logoImg}" alt="${escapeHtml(ball.name)}" />` : `<div class="ball-dot" style="background:${ball.color};"></div>`}
+          </div>
+          <div>
+            <div class="ball-name">${escapeHtml(ball.name)}</div>
+            <div style="font-size:13px;color:var(--muted);">${escapeHtml(ball.weight)} • ${escapeHtml(ball.pin || "Pin Up")}</div>
+          </div>
+        </div>
+        <ul class="setup-list">
+          <li><strong>Feet Alignment</strong><span>${escapeHtml(r[1] || "20 Board")}</span></li>
+          <li><strong>Target / Arrows</strong><span>${escapeHtml(r[2] || "10 Board")}</span></li>
+          <li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || "Firm, relaxed")}</span></li>
+          <li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li>
+          <li><strong>Hand Set Position</strong><span>${escapeHtml(r[5] || "6:00")}</span></li>
+        </ul>
+        <div class="pro-tip-box"><strong>Pro Tip:</strong> ${escapeHtml(r[6] || "Keep tempo smooth through the release.")}</div>
+        <div style="margin-top:10px;">
+          <span class="section-label">Log Shot Reaction (Updates Troubleshooter &amp; Next Sync)</span>
+          <div class="pill-row" style="margin-bottom:0;">
+            <button type="button" class="pill" onclick="logShotReaction('${ball.id}','Strike / Pure','')">Strike</button>
+            <button type="button" class="pill" onclick="logShotReaction('${ball.id}','Flat 10','flat10')">Flat 10</button>
+            <button type="button" class="pill" onclick="logShotReaction('${ball.id}','Ringing 10','ring10')">Ringing 10</button>
+            <button type="button" class="pill" onclick="logShotReaction('${ball.id}','Brooklyn / High','high')">High / Early</button>
+            <button type="button" class="pill" onclick="logShotReaction('${ball.id}','Light / Washout','light')">Light / Skid</button>
+          </div>
+        </div>
+      `;
+      cardsEl.appendChild(card);
+    });
+  }
+
+  renderTroubleshooter();
+}
+
+function logShotReaction(ballId, label, troubleId) {
+  const activePat = state.patterns.find(p => p.id === state.activePatternId);
+  const ball = state.balls.find(b => b.id === ballId);
+  if (!activePat || !ball) return;
+  if (!state.feedbackByPattern[activePat.id]) state.feedbackByPattern[activePat.id] = [];
+  const condObj = CONDITIONS.find(c => c.id === state.activeCond);
+  const entry = `${ball.name} (${condObj ? condObj.id : "game"}): ${label}`;
+  state.feedbackByPattern[activePat.id].push(entry);
+  if (state.feedbackByPattern[activePat.id].length > 10) {
+    state.feedbackByPattern[activePat.id] = state.feedbackByPattern[activePat.id].slice(-10);
+  }
+  saveState();
+  renderStrategy();
+  if (troubleId) selectTrouble(troubleId);
+  showToast(`Logged: ${label}`);
+}
+
+function clearPatternFeedback() {
+  const activePat = state.patterns.find(p => p.id === state.activePatternId);
+  if (!activePat) return;
+  delete state.feedbackByPattern[activePat.id];
+  saveState();
+  renderStrategy();
+  showToast("Pattern feedback cleared");
+}
+
+function renderTroubleshooter() {
+  const wrap = document.getElementById("troublePills");
+  wrap.innerHTML = "";
+  TROUBLE_ITEMS.forEach(t => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pill";
+    btn.id = "tr-" + t.id;
+    btn.textContent = t.label;
+    btn.onclick = () => selectTrouble(t.id);
+    wrap.appendChild(btn);
+  });
+}
+
+function selectTrouble(id) {
+  const item = TROUBLE_ITEMS.find(t => t.id === id);
+  if (!item) return;
+  document.querySelectorAll("#troublePills .pill").forEach(el => el.classList.remove("active"));
+  const activeBtn = document.getElementById("tr-" + id);
+  if (activeBtn) activeBtn.classList.add("active");
+  const isLH = state.profile.hand === "LH";
+  document.getElementById("troubleAdvice").textContent = isLH ? item.lh : item.rh;
+}
+
+// Per-Oil-Pattern AI Sync
+function renderSync() {
+  const sel = document.getElementById("syncPatternSelect");
+  sel.innerHTML = "";
+  state.patterns.forEach(p => {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name;
+    if (p.id === state.activePatternId) opt.selected = true;
+    sel.appendChild(opt);
+  });
+
+  const activePat = state.patterns.find(p => p.id === state.activePatternId);
+  const badge = document.getElementById("syncStatusBadge");
+  if (activePat && state.recs[activePat.id]) {
+    badge.textContent = "Synced & Cached Offline";
+  } else {
+    badge.textContent = "Needs Sync";
+  }
+
+  const byokKey = localStorage.getItem(BYOK_KEY_STORAGE) || "";
+  document.getElementById("byokSyncWrap").style.display = byokKey ? "block" : "none";
+}
+
+function onSyncPatternChange() {
+  state.activePatternId = document.getElementById("syncPatternSelect").value;
+  saveState();
+  renderSync();
+}
+
+function buildPatternSyncPrompt() {
+  const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  const prof = state.profile;
+  const ballLines = state.balls.map(b =>
+    `- id:"${b.id}", name:"${b.name}", weight:"${b.weight}", cover:"${b.cover || "unknown"}", pin:"${b.pin}", layout:"${b.layout || "standard"}"`
+  ).join("\n");
+  const fbLogs = (pat && state.feedbackByPattern[pat.id]) || [];
+  const fbSection = fbLogs.length ? `\nSession Feedback on This Pattern (reevaluate lines & ball order to fix these reactions):\n${fbLogs.join("; ")}` : "";
+
+  const countRule = state.balls.length === 1
+    ? `Since the bowler has 1 ball, return 3 distinct line/angle options for that ball in each condition array.`
+    : `Rank up to Top 3 balls from the arsenal for each condition.`;
+
+  return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
+
+Bowler: ${prof.hand} ${prof.style}, ${prof.speed} mph, ${prof.rev} RPM${prof.pap ? `, PAP ${prof.pap}` : ""}
+Target Oil Pattern: id="${pat.id}", name="${pat.name}", currentSpecs="${pat.specs || "lookup"}"
+Arsenal:
+${ballLines}${fbSection}
+
+Rules:
+1. Auto-spellcheck and standardize ball names and the oil pattern name.
+2. Fill missing ball coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (put vibrant accent/logo colors first for dark/black balls).
+3. For the oil pattern "specs", return ONLY concise lane telemetry ("Length • Volume • Ratio • Surface") with ZERO street addresses, phone numbers, or venue info.
+4. ${countRule}
+5. Each recommendation item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"].
+
+Exact JSON Schema:
+{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"41 ft • 24 mL • 10:1 Ratio • HPL"},"recs":{"fresh":[["b1","22","11","Firm","Up the back","6:00","Tip"]],"transition":[],"carrydown":[],"burn":[],"torched":[]}}`;
+}
+
+function copyPromptOnly() {
+  const prompt = buildPatternSyncPrompt();
+  copyText(prompt, "Prompt copied to clipboard");
+}
+
+function copyAndOpenAI(provider) {
+  const prompt = buildPatternSyncPrompt();
+  state.activeTab = "sync";
+  saveState();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(prompt).catch(() => {});
+  }
+  const url = provider === "chatgpt"
+    ? "https://chatgpt.com/"
+    : "https://www.google.com/search?udm=50";
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast("Prompt copied! Paste into AI tab, then return here.");
+}
+
+async function runByokAutoSync() {
+  const key = (localStorage.getItem(BYOK_KEY_STORAGE) || "").trim();
+  if (!key) return showToast("Save a Gemini API key in Profile first");
+  const btn = document.getElementById("byokAutoSyncBtn");
+  btn.disabled = true;
+  btn.textContent = "Syncing Pattern...";
+  try {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }]
+      })
+    });
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    if (!rawText) throw new Error("Empty response");
+    document.getElementById("aiJsonInput").value = rawText;
+    applyAIJson();
+  } catch (err) {
+    showToast("Auto-Sync failed—check API key or use Copy & Open");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Auto-Sync Selected Pattern Now";
+  }
+}
+
+function sliceRootJSON(raw) {
+  let s = String(raw || "").trim();
+  s = s.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  const start = s.indexOf("{");
+  if (start === -1) return "";
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let end = -1;
+  for (let i = start; i < s.length; i++) {
+    const ch = s[i];
+    if (esc) { esc = false; continue; }
+    if (ch === "\\") { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (!inStr) {
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) { end = i; break; }
+      }
+    }
+  }
+  let sliced = end !== -1 ? s.slice(start, end + 1) : s.slice(start);
+  sliced = sliced.replace(/,\s*([}\]])/g, "$1");
+  return sliced;
+}
+
+function applyAIJson() {
+  const raw = document.getElementById("aiJsonInput").value;
+  const cleaned = sliceRootJSON(raw);
+  if (!cleaned) return showToast("No valid JSON found in pasted text");
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (e) {
+    return showToast("Could not parse JSON—make sure full response was copied");
+  }
+
+  if (Array.isArray(parsed.balls)) {
+    parsed.balls.forEach(ub => {
+      const target = state.balls.find(b => b.id === ub.id) ||
+        state.balls.find(b => b.name.toLowerCase() === String(ub.name || "").toLowerCase());
+      if (target) {
+        if (ub.name) target.name = ub.name;
+        if (ub.cover) target.cover = ub.cover;
+        if (ub.specs) target.specs = ub.specs;
+        if (Array.isArray(ub.colors) && ub.colors.length) {
+          target.colors = ub.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+          if (!target.colorLocked && target.colors[0]) {
+            target.color = target.colors[0];
+          }
+        }
+      }
+    });
+  }
+
+  const patId = (parsed.pattern && parsed.pattern.id) || state.activePatternId;
+  const targetPat = state.patterns.find(p => p.id === patId) || state.patterns.find(p => p.id === state.activePatternId);
+  if (targetPat && parsed.pattern) {
+    if (parsed.pattern.name) targetPat.name = parsed.pattern.name;
+    if (parsed.pattern.specs) targetPat.specs = parsed.pattern.specs;
+  }
+
+  if (targetPat && parsed.recs) {
+    state.recs[targetPat.id] = parsed.recs;
+    state.activePatternId = targetPat.id;
+  }
+
+  document.getElementById("aiJsonInput").value = "";
+  saveState();
+  switchTab("strategy");
+  showToast(`Synced & cached ${targetPat ? targetPat.name : "pattern"}!`);
+}
+
+// Support QR Codes & Share
+function toggleSupportQR() {
+  const grid = document.getElementById("supportQrGrid");
+  const isHidden = grid.style.display === "none";
+  grid.style.display = isHidden ? "grid" : "none";
+  if (isHidden) {
+    const ppUrl = encodeURIComponent("https://www.paypal.com/qrcodes/managed/7f08d56d-e76f-4ede-8eb9-c3da82ea68bb?utm_source=hawk_quick_link");
+    const caUrl = encodeURIComponent("https://cash.app/$3DLighting");
+    document.getElementById("paypalQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${ppUrl}`;
+    document.getElementById("cashappQrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${caUrl}`;
+  }
+}
+
+function shareApp() {
+  const shareData = {
+    title: "StrikeLab Pro",
+    text: "Check out StrikeLab Pro — free AI bowling arsenal & oil pattern line assistant!",
+    url: window.location.href
+  };
+  if (navigator.share) {
+    navigator.share(shareData).catch(() => {});
+  } else {
+    copyText(window.location.href, "App link copied to share!");
+  }
+}
+
+function renderAll() {
+  applyTheme();
+  renderProfile();
+  renderArsenal();
+  renderSync();
+  renderStrategy();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  renderAll();
+  switchTab(state.activeTab || "strategy");
+});
