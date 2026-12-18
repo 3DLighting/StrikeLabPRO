@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>StrikeLab Pro</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Sticky Header -->
+  <header class="app-header">
+    <div class="brand-wrap">
+      <div class="sl-emblem" aria-label="StrikeLab Pro">SL</div>
+      <div>
+        <div class="brand-title">StrikeLab Pro</div>
+        <div class="brand-sub" id="headerSubtitle">RH Tweener • 16 mph • 320 RPM</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- 1. PROFILE TAB -->
+    <section id="screen-profile" class="screen">
+      <div class="card">
+        <h2 class="card-title">Bowler Profile</h2>
+        <p class="card-sub">Personalizes board lines, breakpoint targets, and ball angles for your style.</p>
+        <div class="grid-2">
+          <div class="field">
+            <label for="profName">Bowler Name</label>
+            <input id="profName" class="input" type="text" placeholder="Alex" />
+          </div>
+          <div class="field">
+            <label for="profHand">Handedness</label>
+            <select id="profHand" class="select">
+              <option value="RH">Right-Handed (RH)</option>
+              <option value="LH">Left-Handed (LH)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="profStyle">Release Style</label>
+            <select id="profStyle" class="select">
+              <option value="Stroker">Stroker</option>
+              <option value="Tweener">Tweener</option>
+              <option value="Cranker">Cranker / Power</option>
+              <option value="Two-Handed">Two-Handed</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profSpeed">Ball Speed (mph)</label>
+            <input id="profSpeed" class="input" type="number" step="0.5" min="10" max="24" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="profRev">Rev Rate (RPM)</label>
+            <input id="profRev" class="input" type="number" step="10" min="100" max="650" />
+          </div>
+          <div class="field">
+            <label for="profPap">PAP (Optional)</label>
+            <input id="profPap" class="input" type="text" placeholder='e.g. 5" over, 1/2" up' />
+          </div>
+        </div>
+        <button class="btn btn-primary btn-block" onclick="saveProfile()">Save Profile</button>
+      </div>
+
+      <!-- Optional Isolated BYOK API Key -->
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Optional 1-Tap AI Key (BYOK)</h3>
+        <p class="card-sub">Leave blank to use free copy-paste AI Sync. If you add a free Google Gemini API key, it is masked, stored separately in this browser only, and never included in JSON backups.</p>
+        <div class="field">
+          <label for="byokKeyInput">Gemini API Key (Masked)</label>
+          <input id="byokKeyInput" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="AIzaSy..." />
+        </div>
+        <div class="action-grid">
+          <button class="btn btn-primary" onclick="saveByokKey()">Save Key</button>
+          <button class="btn btn-soft" onclick="clearByokKey()">Clear Key</button>
+        </div>
+      </div>
+
+      <!-- Data & Backup -->
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Data &amp; Backup</h3>
+        <p class="card-sub">Export your arsenal, oil patterns, and cached strategies—or reset back to starter defaults.</p>
+        <div class="action-grid">
+          <button class="btn btn-soft" onclick="exportBackup()">Export JSON</button>
+          <button class="btn btn-soft" onclick="triggerImport()">Import JSON</button>
+          <button class="btn" onclick="resetAppDefaults()">Reset</button>
+        </div>
+        <input id="importFileInput" type="file" accept=".json,application/json" style="display:none;" onchange="handleImportFile(event)" />
+      </div>
+    </section>
+
+    <!-- 2. ARSENAL TAB -->
+    <section id="screen-arsenal" class="screen">
+      <div class="card">
+        <h2 class="card-title">Bowling Arsenal</h2>
+        <p class="card-sub">Tap a ball to preview its coverstock theme. Add new balls with just Name &amp; Weight—AI Sync fills coverstock &amp; colors automatically.</p>
+        <div class="action-grid">
+          <button class="btn btn-primary" onclick="openBallModal()">+ Add Ball</button>
+          <button class="btn btn-soft" onclick="switchTab('sync')">AI Sync</button>
+          <button class="btn btn-soft" onclick="exportBackup()">Export JSON</button>
+          <button class="btn btn-soft" onclick="triggerImport()">Import JSON</button>
+          <button class="btn" onclick="resetAppDefaults()">Reset</button>
+        </div>
+      </div>
+
+      <div id="arsenalList"></div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <h3 class="card-title" style="font-size:18px;margin:0;">Centers &amp; Oil Patterns</h3>
+          <button class="btn btn-primary btn-sm" onclick="openPatternModal()">+ Add Pattern</button>
+        </div>
+        <p class="card-sub">Save each bowling center or tournament pattern. Synced game plans stay saved offline per pattern.</p>
+        <div id="patternList"></div>
+      </div>
+    </section>
+
+    <!-- 3. AI SYNC TAB -->
+    <section id="screen-sync" class="screen">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <h2 class="card-title" style="margin:0;">Per-Pattern AI Sync</h2>
+          <span id="syncStatusBadge" class="badge">Needs Sync</span>
+        </div>
+        <p class="card-sub">Syncs 1 oil pattern at a time against your bag, auto-fills new ball specs/colors &amp; concise lane telemetry, and saves offline.</p>
+
+        <div class="field">
+          <label for="syncPatternSelect">1. Select Oil Pattern to Sync</label>
+          <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
+        </div>
+
+        <!-- Optional 1-Tap BYOK Button (shown when key is saved) -->
+        <div id="byokSyncWrap" style="display:none;margin-bottom:12px;">
+          <button id="byokAutoSyncBtn" class="btn btn-primary btn-block" onclick="runByokAutoSync()">Auto-Sync Selected Pattern Now</button>
+        </div>
+
+        <span class="section-label">2. Zero-Key Copy &amp; Launch</span>
+        <div class="action-grid" style="margin-bottom:12px;">
+          <button class="btn btn-primary" onclick="copyAndOpenAI('google')">Copy &amp; Open Google AI Mode</button>
+          <button class="btn btn-soft" onclick="copyAndOpenAI('chatgpt')">Copy &amp; Open ChatGPT</button>
+          <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
+        </div>
+
+        <div class="field">
+          <label for="aiJsonInput">3. Paste AI JSON Response Here</label>
+          <textarea id="aiJsonInput" class="textarea" placeholder='Paste the JSON returned by Google AI Mode or ChatGPT here...'></textarea>
+        </div>
+        <button class="btn btn-primary btn-block" onclick="applyAIJson()">Apply &amp; Save Pattern Strategy</button>
+      </div>
+    </section>
+
+    <!-- 4. STRATEGY TAB -->
+    <section id="screen-strategy" class="screen active">
+      <div class="card">
+        <span class="section-label">Active Center / Oil Pattern</span>
+        <div id="strategyPatternPills" class="pill-row"></div>
+        <div id="activePatternSpecs" class="card-sub" style="margin-bottom:12px;"></div>
+
+        <span class="section-label">Lane Breakdown Condition</span>
+        <div id="strategyCondPills" class="pill-row"></div>
+
+        <!-- Per-Pattern Shot Feedback Log -->
+        <div id="patternFeedbackBox" class="pro-tip-box" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+            <strong style="font-size:13px;">Session Feedback Logged for This Pattern</strong>
+            <button class="btn btn-sm" onclick="clearPatternFeedback()">Clear Log</button>
+          </div>
+          <div id="patternFeedbackText" style="font-size:14px;"></div>
+        </div>
+      </div>
+
+      <div id="strategyCards"></div>
+
+      <!-- Pin-Leave Troubleshooter -->
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">In-Game Pin-Leave Troubleshooter</h3>
+        <p class="card-sub">Tap a pin leave or reaction below for an instant offline adjustment on your next frame.</p>
+        <div id="troublePills" class="pill-row"></div>
+        <div id="troubleAdvice" class="pro-tip-box">Select a pin leave above to see your exact board &amp; hand adjustment.</div>
+      </div>
+    </section>
+
+    <!-- 5. SUPPORT TAB -->
+    <section id="screen-support" class="screen">
+      <div class="card">
+        <h2 class="card-title">Support StrikeLab Pro</h2>
+        <p class="card-sub">StrikeLab Pro is 100% free with zero subscriptions or paywalls. If this tool helps you dial in your lines and shoot higher scores on league night, consider buying a coffee or supporting ongoing development.</p>
+
+        <div class="action-grid" style="margin-bottom:12px;">
+          <a class="btn btn-paypal" href="https://www.paypal.com/qrcodes/managed/7f08d56d-e76f-4ede-8eb9-c3da82ea68bb?utm_source=hawk_quick_link" target="_blank" rel="noopener noreferrer">Support via PayPal</a>
+          <a class="btn btn-cashapp" href="https://cash.app/$3DLighting" target="_blank" rel="noopener noreferrer">Cash App ($3DLighting)</a>
+          <button class="btn btn-soft" onclick="copyText('$3DLighting', 'Copied $3DLighting')">Copy $3DLighting</button>
+        </div>
+
+        <button class="btn btn-soft btn-block" onclick="toggleQrGrid()">Show / Hide Scannable QR Codes</button>
+
+        <div id="qrGridWrap" class="qr-grid" style="display:grid;">
+          <div class="qr-box">
+            <canvas id="qrPayPal" width="140" height="140"></canvas>
+            <div style="font-weight:800;font-size:14px;">PayPal</div>
+            <div style="font-size:12px;color:var(--muted);">Scan with phone camera</div>
+          </div>
+          <div class="qr-box">
+            <canvas id="qrCashApp" width="140" height="140"></canvas>
+            <div style="font-weight:800;font-size:14px;">Cash App ($3DLighting)</div>
+            <div style="font-size:12px;color:var(--muted);">Scan with phone camera</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Share &amp; Contact</h3>
+        <p class="card-sub">Bowl with teammates who want better ball matchups? Share StrikeLab Pro or reach out with feedback.</p>
+        <div class="action-grid">
+          <button class="btn btn-primary" onclick="shareApp()">Share StrikeLab Pro with a Friend</button>
+          <a class="btn btn-soft" href="mailto:info@3dlighting.us?subject=StrikeLab%20Pro%20Feedback">Email info@3dlighting.us</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Quick FAQ</h3>
+        <details class="faq-item">
+          <summary>How does Per-Pattern AI Sync work?</summary>
+          <p>Select tonight's oil pattern in AI Sync, copy the prompt into Google AI Mode or ChatGPT, and paste the JSON response back. It auto-fills new ball specs/colors, concise lane telemetry, and saves all 5 breakdown game plans offline for that pattern.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Where is my arsenal and pattern data stored?</summary>
+          <p>Everything is stored locally in your browser's storage on your device. Use Export JSON in Profile or Arsenal anytime to save a backup file.</p>
+        </details>
+        <details class="faq-item">
+          <summary>How do I use shot feedback to adjust my strategy?</summary>
+          <p>Tap a shot reaction chip on any Strategy ball card during league play. It logs under that oil pattern, highlights your instant move in the Troubleshooter, and reevaluates your lines the next time you sync that pattern.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can I install StrikeLab Pro on my phone's Home Screen?</summary>
+          <p>Yes. Open the site in Safari (iOS) or Chrome (Android), tap Share or the browser menu, and choose Add to Home Screen for full-screen app access.</p>
+        </details>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- BALL ADD / EDIT MODAL -->
+  <div id="ballModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="ballModalTitle" class="card-title" style="margin:0;">Add Bowling Ball</h3>
+        <button class="btn btn-sm" onclick="closeBallModal()">Close</button>
+      </div>
+      <input type="hidden" id="editBallId" />
+      <div class="grid-2">
+        <div class="field">
+          <label for="ballNameInput">Ball Name &amp; Brand</label>
+          <input id="ballNameInput" class="input" type="text" placeholder="e.g. Hammer Black Widow 3.0" />
+        </div>
+        <div class="field">
+          <label for="ballWeightInput">Weight</label>
+          <select id="ballWeightInput" class="select">
+            <option value="16 lb">16 lb</option>
+            <option value="15 lb" selected>15 lb</option>
+            <option value="14 lb">14 lb</option>
+            <option value="13 lb">13 lb</option>
+            <option value="12 lb">12 lb</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Coverstock Theme Color (AI Swatches + Custom Override)</label>
+        <div id="ballSwatchesWrap" class="swatch-row"></div>
+      </div>
+
+      <div class="field">
+        <label>Visible Pin Position</label>
+        <div id="pinPosPills" class="pill-row"></div>
+      </div>
+
+      <div class="field">
+        <label for="ballLayoutInput">Drill Layout / Surface Notes (Optional)</label>
+        <input id="ballLayoutInput" class="input" type="text" placeholder="e.g. 50 x 4.5 x 35 • 2000 Abralon" />
+      </div>
+
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="photo-slot">
+          <div style="font-size:13px;font-weight:800;margin-bottom:6px;">1. Ball Logo Photo</div>
+          <div id="logoPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Logo Photo</span></div>
+          <div class="action-grid" style="justify-content:center;">
+            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','cam')">Cam</button>
+            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','file')">File</button>
+            <button type="button" class="btn btn-sm" onclick="clearBallPhoto('logo')">Clear</button>
+          </div>
+          <input id="logoCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
+          <input id="logoFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
+        </div>
+
+        <div class="photo-slot">
+          <div style="font-size:13px;font-weight:800;margin-bottom:6px;">2. Drill Layout Photo</div>
+          <div id="layoutPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Layout Photo</span></div>
+          <div class="action-grid" style="justify-content:center;">
+            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','cam')">Cam</button>
+            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','file')">File</button>
+            <button type="button" class="btn btn-sm" onclick="clearBallPhoto('layout')">Clear</button>
+          </div>
+          <input id="layoutCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
+          <input id="layoutFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-soft btn-block" style="margin-bottom:10px;" onclick="copyVisionLayoutPrompt()">Copy Vision Layout Prompt for Google AI Mode</button>
+
+      <div class="action-grid">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="saveBall()">Save Ball</button>
+        <button type="button" id="deleteBallBtn" class="btn" style="display:none;" onclick="deleteBall()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PATTERN ADD / EDIT MODAL -->
+  <div id="patternModal" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="patternModalTitle" class="card-title" style="margin:0;">Add Oil Pattern / Center</h3>
+        <button class="btn btn-sm" onclick="closePatternModal()">Close</button>
+      </div>
+      <input type="hidden" id="editPatternId" />
+      <div class="field">
+        <label for="patternNameInput">Center or Oil Pattern Name</label>
+        <input id="patternNameInput" class="input" type="text" placeholder="e.g. Bowlero Smyrna House Shot or Kegel Stone Street" />
+      </div>
+      <div class="field">
+        <label for="patternSpecsInput">Lane Telemetry (Optional — AI Sync auto-fills concise specs)</label>
+        <input id="patternSpecsInput" class="input" type="text" placeholder="e.g. 41 ft • 24 mL • 10:1 Ratio • HPL" />
+      </div>
+      <div class="action-grid">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="savePattern()">Save Pattern</button>
+        <button type="button" id="deletePatternBtn" class="btn" style="display:none;" onclick="deletePattern()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation (Emoji-Free Vector SVG Icons) -->
+  <nav class="bottom-nav" aria-label="Main Navigation">
+    <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-4 14.2-4 16 0"/></svg>
+      <span>Profile</span>
+    </button>
+    <button class="nav-btn" data-tab="arsenal" onclick="switchTab('arsenal')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="10" cy="9" r="1"/><circle cx="14" cy="9" r="1"/><circle cx="12" cy="12.5" r="1"/></svg>
+      <span>Arsenal</span>
+    </button>
+    <button class="nav-btn" data-tab="sync" onclick="switchTab('sync')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
+      <span>AI Sync</span>
+    </button>
+    <button class="nav-btn active" data-tab="strategy" onclick="switchTab('strategy')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+      <span>Strategy</span>
+    </button>
+    <button class="nav-btn" data-tab="support" onclick="switchTab('support')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9-9.2C1.4 8.1 4 4.5 7.6 4.5c2 0 3.5 1 4.4 2.4.9-1.4 2.4-2.4 4.4-2.4 3.6 0 6.2 3.6 4.6 7.3-2 4.7-9 9.2-9 9.2z"/></svg>
+      <span>Support</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
