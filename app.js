@@ -1,4 +1,4 @@
-// StrikeLab Pro v7.3 - app.js (Cleaned & Updated)
+// StrikeLab Pro v7.3 - app.js (Cleaned & Style-Aware)
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 
@@ -93,6 +93,16 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function getDefaultFingerGrip(style) {
+  if (style === "Two-Handed") {
+    return "Index slight spread, pinky relaxed/tucked — smooth off-hand support";
+  }
+  if (style === "Stroker") {
+    return "Index slightly spread, pinky tucked — stay behind the ball";
+  }
+  return "Index spread, pinky tucked";
 }
 
 function copyText(text, successMsg = "Copied to clipboard") {
@@ -691,7 +701,6 @@ function renderStrategy() {
     condPills.appendChild(btn);
   });
 
-  // Per-pattern feedback log
   const logs = (activePat && state.feedback[activePat.id]) || [];
   const fbBox = document.getElementById("patternFeedbackBox");
   if (logs.length > 0) {
@@ -701,11 +710,11 @@ function renderStrategy() {
     fbBox.style.display = "none";
   }
 
-  // Render strategy cards
   const cardsEl = document.getElementById("strategyCards");
   cardsEl.innerHTML = "";
   const patRecs = activePat ? state.recs[activePat.id] : null;
   const rows = patRecs && Array.isArray(patRecs[state.activeCondition]) ? patRecs[state.activeCondition] : [];
+  const fallbackGrip = getDefaultFingerGrip(state.profile.style);
 
   if (!rows.length) {
     cardsEl.innerHTML = `<div class="card"><h3 class="card-title" style="font-size:18px;">No Synced Plan for ${escapeHtml(activePat ? activePat.name : "Pattern")} Yet</h3><p class="card-sub">Open AI Sync to generate tailored board lines, hand positions, and ball rankings for this pattern.</p><button type="button" class="btn btn-primary" onclick="switchTab('sync')">Go to AI Sync</button></div>`;
@@ -731,7 +740,7 @@ function renderStrategy() {
         <ul class="setup-list">
           <li><strong>Feet Alignment</strong><span>${escapeHtml(r[1] || "20 Board")}</span></li>
           <li><strong>Target / Arrows</strong><span>${escapeHtml(r[2] || "10 Board")}</span></li>
-          <li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || "Index spread, pinky tucked")}</span></li>
+          <li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || fallbackGrip)}</span></li>
           <li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li>
           <li><strong>Hand Set Position</strong><span>${escapeHtml(r[5] || "6:00")}</span></li>
         </ul>
@@ -850,6 +859,14 @@ function buildPatternSyncPrompt() {
     ? `Since the bowler has 1 ball, return 3 distinct line/angle options for that ball in each condition array.`
     : `Rank up to Top 3 balls from the arsenal for each condition.`;
 
+  const gripRule = prof.style === "Two-Handed"
+    ? `For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance (e.g. "Index slight spread, pinky tucked, steady off-hand support").`
+    : `For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").`;
+
+  const exampleGrip = prof.style === "Two-Handed"
+    ? "Index slight spread, pinky tucked, steady off-hand support"
+    : "Index spread, pinky tucked";
+
   return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
 
 Bowler: ${prof.hand} ${prof.style}, ${prof.speed} mph, ${prof.rev} RPM${prof.pap ? `, PAP ${prof.pap}` : ""}
@@ -862,10 +879,10 @@ Rules:
 2. Fill missing ball coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (put vibrant accent/logo colors first for dark/black balls).
 3. For the oil pattern "specs", return ONLY concise lane telemetry ("Length • Volume • Ratio • Surface") with ZERO street addresses, phone numbers, or venue info.
 4. ${countRule}
-5. Each recommendation item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").
+5. Each recommendation item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}
 
 Exact JSON Schema:
-{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"41 ft • 24 mL • 10:1 Ratio • HPL"},"recs":{"fresh":[["b1","22","11","Index spread, pinky tucked","Up the back","6:00","Tip"]],"transition":[],"carrydown":[],"burn":[],"torched":[]}}`;
+{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"41 ft • 24 mL • 10:1 Ratio • HPL"},"recs":{"fresh":[["b1","22","11","${exampleGrip}","Up the back","6:00","Tip"]],"transition":[],"carrydown":[],"burn":[],"torched":[]}}`;
 }
 
 function copyPromptOnly() {
