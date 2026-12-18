@@ -36,11 +36,6 @@ const DEFAULT_STATE = {
       id: "p1",
       name: "Typical House Shot (41 ft)",
       specs: "41 ft • 23 mL • 10:1 Ratio • HPL"
-    },
-    {
-      id: "p2",
-      name: "Kegel Stone Street (42 ft)",
-      specs: "42 ft • 23.15 mL • 10.5:1 Ratio • HPL"
     }
   ],
   recs: {},
