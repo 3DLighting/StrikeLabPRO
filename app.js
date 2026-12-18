@@ -1,4 +1,4 @@
-// StrikeLab Pro v7.3 - app.js (Cleaned & Style-Aware)
+// StrikeLab Pro v7.3 - app.js (Cleaned, Style-Aware & Spec-Sanitized)
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 
@@ -100,6 +100,35 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function normalizeBallSpecs(ball = {}) {
+  const rawSpecs = String(ball.specs || "");
+  const rgMatch = rawSpecs.match(/(\d\.\d{1,3})/);
+  const diffMatch = rawSpecs.match(/(\.?\d{2,3})(?!.*\d)/);
+
+  const rg = rgMatch ? Number(rgMatch[1]) : null;
+  let diff = null;
+  if (diffMatch) {
+    const parsed = Number(diffMatch[1].startsWith(".") ? `0${diffMatch[1]}` : diffMatch[1]);
+    diff = Number.isFinite(parsed) ? parsed : null;
+  }
+
+  const flags = [];
+  if (rg !== null && (rg < 2.44 || rg > 2.82)) flags.push("rg_out_of_range");
+  if (diff !== null && diff > 0.06) flags.push("diff_exceeds_usbc_max");
+  if (rg === null || diff === null) flags.push("specs_incomplete");
+
+  const layoutText = String(ball.layout || "").trim();
+  const isLayoutUnknown = !layoutText || layoutText.toLowerCase() === "standard";
+
+  return {
+    rg,
+    diff,
+    layoutStatus: isLayoutUnknown ? "layout_unknown" : "layout_provided",
+    flags,
+    isVerified: flags.length === 0
+  };
 }
 
 function getDefaultFingerGrip(style) {
@@ -376,6 +405,13 @@ function renderArsenal() {
       const thumb = b.logoImg
         ? `<img src="${b.logoImg}" alt="${safeName}" />`
         : `<div class="ball-dot" style="background:${safeColor}"></div>`;
+      const meta = normalizeBallSpecs(b);
+      const warnBadge = meta.flags.includes("diff_exceeds_usbc_max")
+        ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;">⚠ Check Diff (&gt;0.060)</span>`
+        : "";
+      const layoutBadge = meta.layoutStatus === "layout_unknown"
+        ? `<span class="badge" style="opacity:0.75;">Layout unknown</span>`
+        : `<span class="badge">${escapeHtml(b.layout)}</span>`;
       return `
         <div class="ball-card ${sel}" onclick="selectBall('${safeId}')">
           <div class="ball-thumb">${thumb}</div>
@@ -388,7 +424,7 @@ function renderArsenal() {
             <div>
               <span class="badge">${escapeHtml(b.pin || "Pin Up")}</span>
               ${b.specs ? `<span class="badge">${escapeHtml(b.specs)}</span>` : ""}
-              ${b.layout ? `<span class="badge">${escapeHtml(b.layout)}</span>` : ""}
+              ${layoutBadge}${warnBadge}
             </div>
           </div>
         </div>`;
@@ -868,14 +904,15 @@ function clearAiJsonInput() {
   if (!el) return;
   el.value = "";
   showToast("Paste box cleared");
-  
 }
+
 function buildPatternSyncPrompt() {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prof = state.profile;
-  const ballLines = state.balls.map(b =>
-    `- id:"${b.id}", name:"${b.name}", weight:"${b.weight}", cover:"${b.cover || "unknown"}", pin:"${b.pin}", layout:"${b.layout || "standard"}"`
-  ).join("\n");
+  const ballLines = state.balls.map(b => {
+    const meta = normalizeBallSpecs(b);
+    return `- id:"${b.id}", name:"${b.name}", weight:"${b.weight}", cover:"${b.cover || "unknown"}", specs:"${b.specs || "unknown"}", pin:"${b.pin}", layout:"${meta.layoutStatus === "layout_unknown" ? "layout_unknown" : b.layout}", specFlags:[${meta.flags.map(f => `"${f}"`).join(",")}]`;
+  }).join("\n");
   const fbLogs = (pat && state.feedback[pat.id]) || [];
   const fbSection = fbLogs.length
     ? `\nSession Feedback on This Pattern (reevaluate lines & ball order to fix these reactions):\n${fbLogs.join("; ")}`
@@ -907,6 +944,7 @@ Rules:
 Exact JSON Schema:
 {"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"},"recs":{"fresh":[["b1","<feet>","<target>","<finger/grip>","<hand release>","<clock set>","<tip>"]],"transition":[],"burn":[],"carrydown":[],"crankers":[]}}`;
 }
+
 function copyPromptOnly() {
   copyText(buildPatternSyncPrompt(), "Prompt copied to clipboard");
 }
@@ -1010,7 +1048,14 @@ function applyAIJson() {
       if (target) {
         if (ub.name) target.name = ub.name;
         if (ub.cover) target.cover = ub.cover;
-        if (ub.specs) target.specs = ub.specs;
+        if (ub.specs) {
+          const incomingMeta = normalizeBallSpecs({ specs: ub.specs });
+          if (!incomingMeta.flags.includes("diff_exceeds_usbc_max")) {
+            target.specs = ub.specs;
+          } else {
+            showToast(`Warning: AI returned unverified spec for ${target.name}`);
+          }
+        }
         if (Array.isArray(ub.colors) && ub.colors.length) {
           target.colors = ub.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
           if (!target.colorLocked && target.colors[0]) {
