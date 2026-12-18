@@ -12,7 +12,7 @@ const DEFAULT_STATE = {
     hand: "RH",
     style: "Tweener",
     speed: 16,
-    rev: 320,
+    rev: 325,
     pap: ""
   },
   balls: [
@@ -35,21 +35,28 @@ const DEFAULT_STATE = {
     {
       id: "p1",
       name: "Typical House Shot (41 ft)",
-      specs: "41 ft • 23 mL • 10:1 Ratio • HPL"
+      specs: "Length: 41 ft | Volume: ~23 mL | Ratio: ~10:1 | Surface: Synthetic Lanes (Standard house shot blend)"
     }
   ],
   recs: {},
   feedback: {}
 };
 
+const STYLE_REV_DEFAULTS = {
+  "Stroker": 275,
+  "Tweener": 325,
+  "Cranker": 425,
+  "Two-Handed": 475
+};
+
 const PIN_OPTIONS = ["Pin Up", "Pin Down", "Neutral / CG Stack", "Short Pin (<2.5\")", "Unknown / Stock"];
 
 const CONDITIONS = [
-  { id: "fresh", label: "Fresh Oil (Game 1)" },
-  { id: "transition", label: "Early Transition (Game 2)" },
-  { id: "carrydown", label: "Carrydown / Push" },
-  { id: "burn", label: "Burned Heads / Cliffed" },
-  { id: "torched", label: "Heavy Burn (Late)" }
+  { id: "fresh", label: "Fresh (Game 1)" },
+  { id: "transition", label: "Transition (Game 2)" },
+  { id: "burn", label: "Burn (Game 3)" },
+  { id: "carrydown", label: "Urethane / Carrydown" },
+  { id: "crankers", label: "Crankers Burning Line" }
 ];
 
 const TROUBLE_ITEMS = [
@@ -226,7 +233,8 @@ function renderHeader() {
   const sub = document.getElementById("headerSubtitle");
   if (!sub) return;
   const p = state.profile;
-  sub.textContent = `${p.hand} ${p.style} • ${p.speed} mph • ${p.rev} RPM`;
+  const namePart = p.name && p.name !== "Bowler" ? `${p.name} • ` : "";
+  sub.textContent = `${namePart}${p.hand} ${p.style} • ${p.speed} mph • ${p.rev} RPM`;
 }
 
 // PROFILE & ISOLATED BYOK
@@ -246,13 +254,24 @@ function renderProfile() {
   if (keyEl) keyEl.value = localStorage.getItem(BYOK_KEY) || "";
 }
 
+function onStyleChange() {
+  const styleEl = document.getElementById("profStyle");
+  const revEl = document.getElementById("profRev");
+  if (!styleEl || !revEl) return;
+  const defaultRev = STYLE_REV_DEFAULTS[styleEl.value];
+  if (defaultRev) {
+    revEl.value = defaultRev;
+    showToast(`Default rev rate set to ${defaultRev} RPM for ${styleEl.value}`);
+  }
+}
+
 function saveProfile() {
   state.profile = {
     name: document.getElementById("profName").value.trim() || "Bowler",
     hand: document.getElementById("profHand").value,
     style: document.getElementById("profStyle").value,
     speed: parseFloat(document.getElementById("profSpeed").value) || 16,
-    rev: parseInt(document.getElementById("profRev").value, 10) || 320,
+    rev: parseInt(document.getElementById("profRev").value, 10) || 325,
     pap: document.getElementById("profPap").value.trim()
   };
   saveState();
@@ -844,6 +863,13 @@ function onSyncPatternChange() {
   renderSync();
 }
 
+function clearAiJsonInput() {
+  const el = document.getElementById("aiJsonInput");
+  if (!el) return;
+  el.value = "";
+  showToast("Paste box cleared");
+}
+
 function buildPatternSyncPrompt() {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prof = state.profile;
@@ -875,14 +901,14 @@ Arsenal:
 ${ballLines}${fbSection}
 
 Rules:
-1. Auto-spellcheck and standardize ball names and the oil pattern name.
+1. Auto-spellcheck and standardize both ball names and the oil pattern name. When a bowling center is included (e.g. "stone street AMF woodstock" or "stone street delk bowlero"), format the pattern "name" cleanly as "Pattern Name - Center Name" (e.g. "Stone Street - AMF Woodstock" or "Stone Street - Bowlero Delk").
 2. Fill missing ball coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (put vibrant accent/logo colors first for dark/black balls).
-3. For the oil pattern "specs", return ONLY concise lane telemetry ("Length • Volume • Ratio • Surface") with ZERO street addresses, phone numbers, or venue info.
+3. For the oil pattern "specs", return a rich pipe-separated breakdown including forward/reverse volume split, ratio details, and house lane surface behavior (e.g. "Length: 42 ft | Volume: 23.15 mL (11.50 mL Fwd / 11.65 mL Rev) | Ratio: 10.50:1 (22' 9.6:1, 40' 4.1:1) | Surface: High-Friction AMF HPL Synthetic Lanes (Earlier midlane read & stronger backend hook than Brunswick synthetics)"). ZERO street addresses, phone numbers, or venue contact info.
 4. ${countRule}
 5. Each recommendation item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}
 
 Exact JSON Schema:
-{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"41 ft • 24 mL • 10:1 Ratio • HPL"},"recs":{"fresh":[["b1","22","11","${exampleGrip}","Up the back","6:00","Tip"]],"transition":[],"carrydown":[],"burn":[],"torched":[]}}`;
+{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"Length: 42 ft | Volume: 23.15 mL (11.50 mL Fwd / 11.65 mL Rev) | Ratio: 10.50:1 (22' 9.6:1, 40' 4.1:1) | Surface: High-Friction AMF HPL Synthetic Lanes (Earlier midlane read & stronger backend hook than Brunswick synthetics)"},"recs":{"fresh":[["b1","22","11","${exampleGrip}","Up the back","6:00","Tip"]],"transition":[],"burn":[],"carrydown":[],"crankers":[]}}`;
 }
 
 function copyPromptOnly() {
@@ -1060,5 +1086,7 @@ function renderAll() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const profStyleEl = document.getElementById("profStyle");
+  if (profStyleEl) profStyleEl.addEventListener("change", onStyleChange);
   switchTab(state.activeTab || "strategy");
 });
