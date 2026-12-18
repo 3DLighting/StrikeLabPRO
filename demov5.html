@@ -199,14 +199,14 @@
 
         <button class="btn btn-soft btn-block" onclick="toggleQrGrid()">Show / Hide Scannable QR Codes</button>
 
-        <div id="qrGridWrap" class="qr-grid" style="display:grid;">
+        <div id="qrGridWrap" class="qr-grid" style="display:none;">
           <div class="qr-box">
-            <canvas id="qrPayPal" width="140" height="140"></canvas>
+            <img id="paypalQrImg" alt="PayPal QR Code" width="140" height="140" />
             <div style="font-weight:800;font-size:14px;">PayPal</div>
             <div style="font-size:12px;color:var(--muted);">Scan with phone camera</div>
           </div>
           <div class="qr-box">
-            <canvas id="qrCashApp" width="140" height="140"></canvas>
+            <img id="cashappQrImg" alt="Cash App QR Code" width="140" height="140" />
             <div style="font-weight:800;font-size:14px;">Cash App ($3DLighting)</div>
             <div style="font-size:12px;color:var(--muted);">Scan with phone camera</div>
           </div>
@@ -241,7 +241,7 @@
           <p>Yes. Open the site in Safari (iOS) or Chrome (Android), tap Share or the browser menu, and choose Add to Home Screen for full-screen app access.</p>
         </details>
       </div>
-        </section>
+    </section>
   </main>
 
   <div id="ballModal" class="modal-backdrop" onclick="if(event.target===this)closeBallModal()">
@@ -284,7 +284,6 @@
         <input id="ballLayoutInput" class="input" type="text" placeholder="e.g. 50 x 4.5 x 35, 2000 Abralon" />
       </div>
 
-
       <div class="grid-2" style="margin-bottom:12px;">
         <div class="photo-slot">
           <div style="font-size:13px;font-weight:800;margin-bottom:6px;">1. Ball Logo Photo</div>
@@ -321,7 +320,7 @@
   </div>
 
   <!-- PATTERN ADD / EDIT MODAL -->
-  <div id="patternModal" class="modal-backdrop">
+  <div id="patternModal" class="modal-backdrop" onclick="if(event.target===this)closePatternModal()">
     <div class="modal-sheet">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <h3 id="patternModalTitle" class="card-title" style="margin:0;">Add Oil Pattern / Center</h3>
