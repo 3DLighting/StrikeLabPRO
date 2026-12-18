@@ -146,12 +146,14 @@
           <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
         </div>
 
-        <div class="field">
+       <div class="field">
           <label for="aiJsonInput">3. Paste AI JSON Response Here</label>
           <textarea id="aiJsonInput" class="textarea" placeholder='Paste the JSON returned by Google AI Mode or ChatGPT here...'></textarea>
         </div>
-        <button class="btn btn-primary btn-block" onclick="applyAIJson()">Apply &amp; Save Pattern Strategy</button>
-      </div>
+        <div class="action-grid">
+          <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save Pattern Strategy</button>
+          <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
+        </div>
     </section>
 
     <!-- 4. STRATEGY TAB -->
