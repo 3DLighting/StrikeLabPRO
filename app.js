@@ -29,34 +29,6 @@ const DEFAULT_STATE = {
       layout: "50 x 4.5 x 35",
       logoImg: "",
       layoutImg: ""
-    },
-    {
-      id: "b2",
-      name: "Storm Phaze II",
-      weight: "15 lb",
-      cover: "TX-16 Solid Reactive",
-      specs: "RG 2.48 • Diff 0.051 • Sym",
-      color: "#7c3aed",
-      colors: ["#7c3aed", "#dc2626", "#2563eb"],
-      colorLocked: false,
-      pin: "Pin Up",
-      layout: "45 x 4.5 x 40",
-      logoImg: "",
-      layoutImg: ""
-    },
-    {
-      id: "b3",
-      name: "Roto Grip Hustle M+M",
-      weight: "15 lb",
-      cover: "VTC Pearl Reactive",
-      specs: "RG 2.53 • Diff 0.030 • Sym",
-      color: "#db2777",
-      colors: ["#db2777", "#6d28d9", "#0284c7"],
-      colorLocked: false,
-      pin: "Pin Up",
-      layout: "55 x 5 x 40",
-      logoImg: "",
-      layoutImg: ""
     }
   ],
   patterns: [
