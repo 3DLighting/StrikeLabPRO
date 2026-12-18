@@ -902,6 +902,9 @@ Rules:
 3. For the oil pattern "specs", return a rich pipe-separated breakdown including forward/reverse volume split, ratio details, and lane surface behavior tailored to the requested center/pattern (e.g. "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"). ZERO street addresses, phone numbers, or venue contact info.
 4. ${countRule}
 5. Each recommendation item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}
+6. Match recommendations to lane oil (volume, length, transition) and bowler profile (hand, style, speed/rev balance, PAP, feedback) first.
+7. Differentiate and rank balls within each condition using: (a) RG and Differential, (b) ball weight, and (c) pin position and layout notes (flare timing, transition shape, tie-breaker between similar cores/covers). Do NOT force a fixed Top-5 cap—return up to 3 distinct, non-redundant options per condition (fresh, transition, burn, carrydown), or 3 lines for a 1-ball bag, and include a bailout/control option when transition is volatile.
+8. Respect any normalized spec flags passed in the prompt (e.g., flag differential > 0.060 as unverified/impossible instead of treating it as valid physics, and tag missing/blank layouts as "layout_unknown" rather than assuming a tuned layout).
 
 Exact JSON Schema:
 {"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"},"recs":{"fresh":[["b1","<feet>","<target>","<finger/grip>","<hand release>","<clock set>","<tip>"]],"transition":[],"burn":[],"carrydown":[],"crankers":[]}}`;
