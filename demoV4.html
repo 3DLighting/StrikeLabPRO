@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>StrikeLab Pro</title>
+<style>
+:root{--bg:#f8fafc;--card:#ffffff;--text:#0f172a;--muted:#64748b;--border:#e2e8f0;--primary:#ea580c;--primary-soft:#fff7ed;--nav-bg:#ffffff}
+body.dark{--bg:#0b0f19;--card:#111827;--text:#f1f5f9;--muted:#94a3b8;--border:#1e293b;--nav-bg:#0f172a}
+body.support-mode{--primary:#059669;--primary-soft:#ecfdf5}
+body.dark.support-mode{--primary:#10b981;--primary-soft:#064e3b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:78px;transition:background .2s,color .2s}
+.hdr{position:sticky;top:0;z-index:30;background:var(--nav-bg);border-bottom:1px solid var(--border);padding:10px 14px;display:flex;align-items:center;gap:10px}
+.sl-logo{width:36px;height:36px;border-radius:10px;background:#0f172a;color:#fff;font-weight:900;font-size:15px;letter-spacing:-.5px;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:2px solid #ea580c}
+.wrap{max-width:560px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:13px;margin-bottom:11px}
+.ctitle{font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.badge{font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:var(--primary-soft);color:var(--primary)}
+.pills{display:flex;gap:6px;overflow-x:auto;padding-bottom:3px;scrollbar-width:none}
+.pills::-webkit-scrollbar{display:none}
+.pill{border:1px solid var(--border);background:var(--card);color:var(--text);padding:6px 11px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+.pill.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.btn{width:100%;border:none;border-radius:11px;padding:10px 13px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn-p{background:var(--primary);color:#fff}
+.btn-o{background:var(--card);color:var(--text);border:1px solid var(--border)}
+.btn-sm{padding:6px 10px;font-size:11px;border-radius:8px;width:auto}
+input,select,textarea{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-family:inherit}
+label.lbl{display:block;font-size:11px;font-weight:800;color:var(--muted);margin:8px 0 4px;text-transform:uppercase}
+.nav{position:fixed;bottom:0;left:0;right:0;z-index:30;background:var(--nav-bg);border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(5,1fr);padding:5px 2px}
+.nbtn{background:none;border:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:700;padding:4px 0;cursor:pointer}
+.nbtn.active{color:var(--primary)}
+.view{display:none}.view.active{display:block}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.6);display:none;align-items:flex-end;justify-content:center}
+.modal.open{display:flex}
+.mbox{background:var(--card);width:100%;max-width:520px;max-height:90vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+.toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:8px 14px;border-radius:99px;font-size:12px;font-weight:700;z-index:60;display:none;max-width:90%;text-align:center}
+details.faq{border-bottom:1px solid var(--border);padding:8px 0}
+details.faq:last-child{border-bottom:none}
+details.faq summary{font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+details.faq p{font-size:12px;color:var(--muted);margin:6px 0 2px;line-height:1.45}
+.bul{list-style:none;padding:0;margin:0 0 9px;display:grid;gap:5px;font-size:12.5px}
+.bul li{background:var(--bg);padding:6px 9px;border-radius:8px;border:1px solid var(--border)}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="sl-logo">SL</div>
+  <div style="min-width:0;flex:1">
+    <div style="font-weight:900;font-size:15px;line-height:1.1">StrikeLab Pro</div>
+    <div id="hdrSub" style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Bowler Profile</div>
+  </div>
+</header>
+
+<div id="toast" class="toast"></div>
+
+<main class="wrap">
+  <section id="view-profile" class="view"></section>
+  <section id="view-arsenal" class="view"></section>
+  <section id="view-sync" class="view"></section>
+  <section id="view-strategy" class="view"></section>
+  <section id="view-support" class="view"></section>
+</main>
+
+<nav class="nav" id="bottomNav"></nav>
+
+<div id="ballModal" class="modal" onclick="if(event.target===this)closeBallModal()">
+  <div class="mbox" id="ballModalBody"></div>
+</div>
+
+<div id="patModal" class="modal" onclick="if(event.target===this)closePatModal()">
+  <div class="mbox" id="patModalBody"></div>
+</div>
+
+<script>
+const ICONS={
+  user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  bag:'<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  bolt:'<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  up:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  edit:'<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  plus:'<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  ext:'<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  check:'<polyline points="20 6 9 17 4 12"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+  mail:'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  qr:'<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/>'
+};
+function ic(n,s=15){return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]||''}</svg>`;}
+
+const STORE_KEY='strikelab_pro_v71';
+const CONDS=[
+  {id:'fresh',label:'Fresh (Game 1)'},
+  {id:'transition',label:'Transition (Game 2)'},
+  {id:'burn',label:'Burn (Game 3)'},
+  {id:'carrydown',label:'Urethane / Carrydown'},
+  {id:'crankers',label:'Crankers Burning Line'}
+];
+const PINS=['Pin Up','Pin Down','Pin Neutral','Short Pin (<2.5")','Unknown / Stock'];
+const CHIPS=['Struck Flush','Hooked Early','Skidded Past','Left Ringing 10','Left Flat 10','Left 4-Pin','High / Brooklyn'];
+const LEAVES=[
+  ['Ringing 10-Pin (RH) / 7-Pin (LH)','Slight pocket deflection. Move 1 board left with feet (same target) or 6 inches back on approach.'],
+  ['Flat 10-Pin (RH) / 7-Pin (LH)','Ball burned energy early. Move 2 boards left with feet and 1 left at arrows, or ball down to cleaner cover.'],
+  ['4-Pin (RH) / 6-Pin (LH)','Came in slightly high. Move 1-2 boards left with feet (same target) or increase speed slightly.'],
+  ['9-Pin (RH) / 8-Pin (LH)','Entry angle too steep. Move 2 left with feet and 1 left at target, or reduce rotation toward 6:00.'],
+  ['Washout (1-2-10 / 1-3-7)','Skidded past breakpoint in oil. Move 2 boards right into friction or ball up to stronger solid.']
+];
+
+let state={
+  activeTab:'strategy',
+  dark:false,
+  profile:{name:'',hand:'Right-Handed',style:'Tweener',notes:''},
+  balls:[{id:'b1',name:'Hammer Black Widow 3.0',weight:'15 lb',coverstock:'HK22 Solid Reactive • RG 2.50 • Diff .058',pinPosition:'Pin Up',layout:'',color:'#ea580c',aiColors:['#ea580c','#1e293b','#f97316'],colorLocked:false,logoPhoto:'',layoutPhoto:''}],
+  patterns:[{id:'p1',name:'Typical House Shot (THS)',specs:'41 ft • 24 mL • 10:1 Ratio • Medium Friction HPL',notes:''}],
+  activeBallId:'b1',
+  selectedBallId:'',
+  activePatternId:'p1',
+  activeCondition:'fresh',
+  showAllRecs:false,
+  showQR:false,
+  lastSync:'',
+  recommendations:{},
+  feedback:{}
+};
+
+function loadState(){
+  try{
+    const raw=localStorage.getItem(STORE_KEY);
+    if(raw){
+      const p=JSON.parse(raw);
+      state={...state,...p,profile:{...state.profile,...(p.profile||{})}};
+    }
+  }catch(e){}
+  if(!Array.isArray(state.balls)||!state.balls.length){
+    state.balls=[{id:'b1',name:'Hammer Black Widow 3.0',weight:'15 lb',coverstock:'HK22 Solid Reactive',pinPosition:'Pin Up',layout:'',color:'#ea580c',aiColors:['#ea580c','#1e293b'],colorLocked:false,logoPhoto:'',layoutPhoto:''}];
+  }
+  if(!Array.isArray(state.patterns)||!state.patterns.length){
+    state.patterns=[{id:'p1',name:'Typical House Shot (THS)',specs:'41 ft • 24 mL • 10:1 Ratio • HPL',notes:''}];
+  }
+}
+function saveState(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){}}
+function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',2800);}
+
+function hexSoft(hex){
+  const c=hex.replace('#','');
+  if(c.length!==6)return'#fff7ed';
+  const r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16);
+  return state.dark?`rgba(${r},${g},${b},0.18)`:`rgba(${r},${g},${b},0.11)`;
+}
+
+function applyTheme(){
+  document.body.classList.toggle('dark',!!state.dark);
+  document.body.classList.toggle('support-mode',state.activeTab==='support');
+  const recs=getRecs(state.activePatternId,state.activeCondition);
+  const bId=state.activeTab==='arsenal'?state.activeBallId:(state.selectedBallId||(recs[0]&&recs[0].ballId)||state.balls[0].id);
+  const ball=state.balls.find(b=>b.id===bId)||state.balls[0];
+  const col=(ball&&ball.color)||'#ea580c';
+  if(state.activeTab!=='support'){
+    document.documentElement.style.setProperty('--primary',col);
+    document.documentElement.style.setProperty('--primary-soft',hexSoft(col));
+  }
+  const sub=[state.profile.name||'Bowler',state.profile.hand,state.profile.style].filter(Boolean).join(' • ');
+  document.getElementById('hdrSub').textContent=sub;
+}
+
+function switchTab(tab){
+  state.activeTab=tab;
+  saveState();
+  renderAll();
+}
+
+function renderNav(){
+  const tabs=[
+    ['profile','user','Profile'],
+    ['arsenal','bag','Arsenal'],
+    ['sync','bolt','AI Sync'],
+    ['strategy','target','Strategy'],
+    ['support','heart','Support']
+  ];
+  document.getElementById('bottomNav').innerHTML=tabs.map(([id,ico,lbl])=>`
+    <button class="nbtn ${state.activeTab===id?'active':''}" onclick="switchTab('${id}')">${ic(ico,19)}<span>${lbl}</span></button>
+  `).join('');
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  const activeEl=document.getElementById('view-'+state.activeTab);
+  if(activeEl)activeEl.classList.add('active');
+}
+
+function renderProfile(){
+  const p=state.profile;
+  document.getElementById('view-profile').innerHTML=`
+    <div class="card">
+      <div class="ctitle"><span>Bowler Profile</span><span class="badge">${esc(p.hand)}</span></div>
+      <label class="lbl">Bowler Name</label>
+      <input id="pNameIn" value="${esc(p.name)}" placeholder="e.g. Alex">
+      <div class="grid2">
+        <div>
+          <label class="lbl">Dominant Hand</label>
+          <select id="pHandIn">
+            <option ${p.hand==='Right-Handed'?'selected':''}>Right-Handed</option>
+            <option ${p.hand==='Left-Handed'?'selected':''}>Left-Handed</option>
+          </select>
+        </div>
+        <div>
+          <label class="lbl">Bowling Style</label>
+          <select id="pStyleIn">
+            ${['Stroker','Tweener','Cranker','Power Stroker','Two-Handed'].map(s=>`<option ${p.style===s?'selected':''}>${s}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <label class="lbl">Speed / Rev Rate / PAP Notes (Optional)</label>
+      <input id="pNotesIn" value="${esc(p.notes)}" placeholder="e.g. 16 mph, 325 rpm, PAP 4.5 over 1/2 up">
+      <button class="btn btn-p" style="margin-top:12px" onclick="saveProfile()">${ic('check',15)} Save Bowler Profile</button>
+    </div>
+    <div class="card">
+      <div class="ctitle"><span>Appearance & Backup</span></div>
+      <button class="btn btn-o" style="margin-bottom:8px" onclick="toggleDark()">${state.dark?'Switch to Light Mode':'Switch to Dark Mode'}</button>
+      <div class="grid2">
+        <button class="btn btn-o" onclick="exportBackup()">Export Backup</button>
+        <label class="btn btn-o" style="margin:0">Import Backup<input type="file" accept=".json" style="display:none" onchange="importBackup(event)"></label>
+      </div>
+    </div>`;
+}
+function saveProfile(){
+  state.profile={
+    name:document.getElementById('pNameIn').value.trim(),
+    hand:document.getElementById('pHandIn').value,
+    style:document.getElementById('pStyleIn').value,
+    notes:document.getElementById('pNotesIn').value.trim()
+  };
+  saveState();applyTheme();toast('Bowler profile saved!');
+}
+function toggleDark(){state.dark=!state.dark;saveState();applyTheme();renderProfile();}
+function exportBackup(){
+  const a=document.createElement('a');
+  a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(state));
+  a.download='strikelab_backup.json';a.click();
+}
+function importBackup(e){
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{try{state={...state,...JSON.parse(ev.target.result)};saveState();renderAll();toast('Backup restored!');}catch(err){toast('Invalid backup file.');}};
+  r.readAsText(f);
+}
+
+// === ARSENAL ===
+let mBallId=null,mLogo='',mLayout='',mPin='Pin Up',mColors=['#ea580c','#1e293b','#f97316'],mColor='#ea580c',mLocked=false,mPatId=null;
+
+function renderArsenal(){
+  document.getElementById('view-arsenal').innerHTML=`
+    <div class="card">
+      <div class="ctitle"><span>My Bowling Bag (${state.balls.length})</span><button class="btn btn-p btn-sm" onclick="openBallModal(null)">${ic('plus',13)} Add Ball</button></div>
+      ${state.balls.map(b=>{
+        const act=b.id===state.activeBallId;
+        return `<div class="card" onclick="state.activeBallId='${b.id}';saveState();renderAll()" style="cursor:pointer;margin-bottom:8px;border:${act?'2px solid '+b.color:'1px solid var(--border)'}">
+          <div style="display:flex;align-items:center;gap:10px">
+            ${b.logoPhoto?`<img src="${b.logoPhoto}" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:2px solid ${b.color}">`:`<div style="width:44px;height:44px;border-radius:10px;background:${b.color};color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:13px">${esc(b.name.slice(0,2).toUpperCase())}</div>`}
+            <div style="flex:1;min-width:0">
+              <div style="font-weight:800;font-size:14px">${esc(b.name)} <span class="badge" style="background:${b.color};color:#fff">${esc(b.weight)}</span></div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${esc(b.coverstock||'Coverstock auto-fills on AI Sync')}</div>
+              <div style="font-size:11px;margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">
+                <span class="badge" style="background:${hexSoft(b.color)};color:${b.color}">${esc(b.pinPosition||'Pin Up')}</span>
+                ${b.layoutPhoto?`<span class="badge">Layout Photo</span>`:''}
+                ${b.layout?`<span style="color:var(--muted)">${esc(b.layout)}</span>`:''}
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px" onclick="event.stopPropagation()">
+              <button class="btn btn-o btn-sm" onclick="openBallModal('${b.id}')">${ic('edit',13)}</button>
+              ${state.balls.length>1?`<button class="btn btn-o btn-sm" style="color:#e11d48" onclick="delBall('${b.id}')">${ic('trash',13)}</button>`:''}
+            </div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="card">
+      <div class="ctitle"><span>Centers & Oil Patterns (${state.patterns.length})</span><button class="btn btn-p btn-sm" onclick="openPatModal(null)">${ic('plus',13)} Add Pattern</button></div>
+      ${state.patterns.map(p=>`
+        <div class="card" onclick="state.activePatternId='${p.id}';saveState();renderAll()" style="cursor:pointer;margin-bottom:8px;border:${p.id===state.activePatternId?'2px solid var(--primary)':'1px solid var(--border)'}">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:start">
+            <div style="min-width:0">
+              <div style="font-weight:800;font-size:13.5px">${esc(p.name)}</div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${esc(p.specs||'Lane specs auto-fill on AI Sync')}</div>
+              ${p.notes?`<div style="font-size:11.5px;margin-top:3px"><b>Notes:</b> ${esc(p.notes)}</div>`:''}
+            </div>
+            <div style="display:flex;gap:4px" onclick="event.stopPropagation()">
+              <button class="btn btn-o btn-sm" onclick="openPatModal('${p.id}')">${ic('edit',13)}</button>
+              ${state.patterns.length>1?`<button class="btn btn-o btn-sm" style="color:#e11d48" onclick="delPat('${p.id}')">${ic('trash',13)}</button>`:''}
+            </div>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+function openBallModal(id){
+  mBallId=id;
+  const b=id?state.balls.find(x=>x.id===id):null;
+  mLogo=b?b.logoPhoto:'';
+  mLayout=b?b.layoutPhoto:'';
+  mPin=b?(b.pinPosition||'Pin Up'):'Pin Up';
+  mColors=(b&&Array.isArray(b.aiColors)&&b.aiColors.length)?[...b.aiColors]:['#ea580c','#2563eb','#059669'];
+  mColor=b?b.color:mColors[0];
+  mLocked=b?!!b.colorLocked:false;
+  renderBallModal(b?b.name:'',b?b.weight:'15 lb',b?b.layout:'');
+  document.getElementById('ballModal').classList.add('open');
+}
+function closeBallModal(){document.getElementById('ballModal').classList.remove('open');}
+
+function renderBallModal(nameVal,wtVal,layVal){
+  const curName=document.getElementById('mBName')?document.getElementById('mBName').value:nameVal;
+  const curWt=document.getElementById('mBWt')?document.getElementById('mBWt').value:wtVal;
+  const curLay=document.getElementById('mBLay')?document.getElementById('mBLay').value:layVal;
+  document.getElementById('ballModalBody').innerHTML=`
+    <div class="ctitle"><span>${mBallId?'Edit Bowling Ball':'Add Bowling Ball'}</span><button class="btn btn-o btn-sm" onclick="closeBallModal()">Close</button></div>
+    <div class="grid3">
+      <div><label class="lbl">Ball Name & Brand *</label><input id="mBName" value="${esc(curName)}" placeholder="e.g. Black Widow 3.0"></div>
+      <div><label class="lbl">Weight *</label><select id="mBWt">${['16 lb','15 lb','14 lb','13 lb','12 lb'].map(w=>`<option ${curWt===w?'selected':''}>${w}</option>`).join('')}</select></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:4px">Coverstock, RG/Diff, and official spelling auto-fill when you run AI Sync.</div>
+
+    <label class="lbl">Coverstock Theme Color ${mLocked?'(Locked)':''}</label>
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      ${mColors.map((hex,i)=>`<button type="button" onclick="pickColor('${hex}',true)" style="padding:5px 10px;border-radius:8px;border:2px solid ${hex.toLowerCase()===mColor.toLowerCase()?'#0f172a':'transparent'};background:${hex};color:#fff;font-size:11px;font-weight:800;cursor:pointer">${i===0?'Primary':'Color '+(i+1)}</button>`).join('')}
+      <input type="color" value="${mColor}" onchange="pickColor(this.value,true)" style="width:38px;height:30px;padding:1px">
+    </div>
+
+    <div class="grid2" style="margin-top:8px">
+      <div class="card" style="margin:0;padding:8px">
+        <div style="font-size:11px;font-weight:800;margin-bottom:4px">1. Ball Logo Photo</div>
+        <div style="height:68px;background:var(--bg);border:1px dashed var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px;font-size:11px;color:var(--muted)">
+          ${mLogo?`<img src="${mLogo}" style="width:100%;height:100%;object-fit:cover">`:'No Logo Photo'}
+        </div>
+        <div class="grid2">
+          <label class="btn btn-o btn-sm" style="margin:0">${ic('cam',12)} Cam<input type="file" accept="image/*" capture="environment" style="display:none" onchange="readPhoto(event,'logo')"></label>
+          <label class="btn btn-o btn-sm" style="margin:0">${ic('up',12)} File<input type="file" accept="image/*" style="display:none" onchange="readPhoto(event,'logo')"></label>
+        </div>
+      </div>
+      <div class="card" style="margin:0;padding:8px">
+        <div style="font-size:11px;font-weight:800;margin-bottom:4px">2. Drill Layout Photo</div>
+        <div style="height:68px;background:var(--bg);border:1px dashed var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px;font-size:11px;color:var(--muted)">
+          ${mLayout?`<img src="${mLayout}" style="width:100%;height:100%;object-fit:cover">`:'No Layout Photo'}
+        </div>
+        <div class="grid2">
+          <label class="btn btn-o btn-sm" style="margin:0">${ic('cam',12)} Cam<input type="file" accept="image/*" capture="environment" style="display:none" onchange="readPhoto(event,'layout')"></label>
+          <label class="btn btn-o btn-sm" style="margin:0">${ic('up',12)} File<input type="file" accept="image/*" style="display:none" onchange="readPhoto(event,'layout')"></label>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+      <label class="lbl" style="margin:0">Pin Position (Quick-Pick)</label>
+      <button type="button" onclick="copyVisionPrompt()" style="background:none;border:none;color:var(--primary);font-size:11px;font-weight:800;cursor:pointer">Copy Vision Prompt</button>
+    </div>
+    <div class="pills" style="margin-top:4px;flex-wrap:wrap">
+      ${PINS.map(p=>`<button type="button" class="pill ${mPin===p?'active':''}" onclick="mPin='${p}';renderBallModal()">${esc(p)}</button>`).join('')}
+    </div>
+
+    <label class="lbl">Exact Layout Numbers (Optional)</label>
+    <input id="mBLay" value="${esc(curLay)}" placeholder="e.g. 4.5 x 4 x 2 or leave blank">
+    <button class="btn btn-p" style="margin-top:12px" onclick="saveBall()">Save Bowling Ball</button>`;
+}
+function pickColor(hex,lock){mColor=hex;if(lock)mLocked=true;if(!mColors.includes(hex))mColors.unshift(hex);renderBallModal();}
+function readPhoto(e,slot){
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    const img=new Image();
+    img.onload=()=>{
+      const c=document.createElement('canvas'),sc=Math.min(1,360/Math.max(img.width,img.height));
+      c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      const url=c.toDataURL('image/jpeg',0.75);
+      if(slot==='logo')mLogo=url;else mLayout=url;
+      renderBallModal();
+    };
+    img.src=ev.target.result;
+  };
+  r.readAsDataURL(f);
+}
+function copyVisionPrompt(){
+  const nm=(document.getElementById('mBName')&&document.getElementById('mBName').value.trim())||'this bowling ball';
+  copyStr(`Inspect the attached bowling ball drill layout photo for ${nm} (${state.profile.hand}). Identify whether it is Pin Up, Pin Down, Pin Neutral, or Short Pin relative to the fingers and thumb, estimate pin-to-PAP distance, and return a 1-line summary.`,'Vision prompt copied! Paste in Google AI Mode with your layout photo.');
+}
+function saveBall(){
+  const name=document.getElementById('mBName').value.trim();
+  if(!name){toast('Enter a bowling ball name.');return;}
+  const obj={
+    id:mBallId||('b_'+Date.now()),
+    name,
+    weight:document.getElementById('mBWt').value,
+    coverstock:mBallId?(state.balls.find(x=>x.id===mBallId)||{}).coverstock||'Pending AI Sync':'Pending AI Sync',
+    pinPosition:mPin,
+    layout:document.getElementById('mBLay').value.trim(),
+    color:mColor,
+    aiColors:mColors,
+    colorLocked:mLocked,
+    logoPhoto:mLogo,
+    layoutPhoto:mLayout
+  };
+  if(mBallId){const i=state.balls.findIndex(x=>x.id===mBallId);if(i>-1)state.balls[i]=obj;}
+  else{state.balls.push(obj);state.activeBallId=obj.id;}
+  saveState();closeBallModal();renderAll();toast('Ball saved! Run AI Sync to update strategy.');
+}
+function delBall(id){state.balls=state.balls.filter(x=>x.id!==id);if(state.activeBallId===id)state.activeBallId=state.balls[0].id;saveState();renderAll();}
+
+function openPatModal(id){
+  mPatId=id;
+  const p=id?state.patterns.find(x=>x.id===id):null;
+  document.getElementById('patModalBody').innerHTML=`
+    <div class="ctitle"><span>${id?'Edit Center / Pattern':'Add Center / Pattern'}</span><button class="btn btn-o btn-sm" onclick="closePatModal()">Close</button></div>
+    <label class="lbl">Bowling Center & Pattern Name *</label>
+    <input id="mPName" value="${esc(p?p.name:'')}" placeholder="e.g. Stone Street - Delk">
+    <label class="lbl">Lane Surface / Friction Notes (Optional)</label>
+    <input id="mPNotes" value="${esc(p?p.notes:'')}" placeholder="e.g. Hooks early in heads, tight backend">
+    <button class="btn btn-p" style="margin-top:12px" onclick="savePat()">Save Pattern</button>`;
+  document.getElementById('patModal').classList.add('open');
+}
+function closePatModal(){document.getElementById('patModal').classList.remove('open');}
+function savePat(){
+  const name=document.getElementById('mPName').value.trim();
+  if(!name){toast('Enter a center or pattern name.');return;}
+  const obj={id:mPatId||('p_'+Date.now()),name,specs:mPatId?(state.patterns.find(x=>x.id===mPatId)||{}).specs||'Pending AI Sync':'Pending AI Sync',notes:document.getElementById('mPNotes').value.trim()};
+  if(mPatId){const i=state.patterns.findIndex(x=>x.id===mPatId);if(i>-1)state.patterns[i]=obj;}
+  else{state.patterns.push(obj);state.activePatternId=obj.id;}
+  saveState();closePatModal();renderAll();toast('Center/Pattern saved!');
+}
+function delPat(id){state.patterns=state.patterns.filter(x=>x.id!==id);if(state.activePatternId===id)state.activePatternId=state.patterns[0].id;saveState();renderAll();}
+
+// === STRATEGY ===
+function getRecs(patId,condId){
+  const raw=state.recommendations[`${patId}|${condId}`];
+  if(Array.isArray(raw)&&raw.length){
+    return raw.map(a=>Array.isArray(a)?{ballId:a[0],feet:a[1],target:a[2],finger:a[3],hand:a[4],handSet:a[5],tip:a[6]}:a).filter(r=>state.balls.some(b=>b.id===r.ballId));
+  }
+  return state.balls.slice(0,3).map((b,i)=>({
+    ballId:b.id,
+    feet:String(20+i*3),
+    target:`${12+i*2} -> ${7+i}`,
+    finger:i===0?'Index pressure, pinky tucked':i===1?'Neutral spread, relaxed grip':'Index relaxed, pinky spread for angle',
+    hand:i===0?'Firm straight wrist':i===1?'Slight cup at setup':'Open wrist angle through bottom',
+    handSet:i===0?'6:00':i===1?'5:30':'5:00',
+    tip:`Run AI Sync to generate custom ${b.name} telemetry for this center and lane condition.`
+  }));
+}
+
+function renderStrategy(){
+  const pat=state.patterns.find(p=>p.id===state.activePatternId)||state.patterns[0];
+  state.activePatternId=pat.id;
+  const recs=getRecs(pat.id,state.activeCondition);
+  const list=state.showAllRecs?recs:recs.slice(0,3);
+  const unsynced=Object.keys(state.recommendations).length===0;
+
+  document.getElementById('view-strategy').innerHTML=`
+    ${unsynced?`<div class="card" style="border-left:4px solid var(--primary);background:var(--primary-soft)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div style="font-size:12px"><b>Starter Preview:</b> Run <b>AI Sync</b> after adding your balls & centers.</div>
+        <button class="btn btn-p btn-sm" onclick="switchTab('sync')">AI Sync</button>
+      </div>
+    </div>`:''}
+
+    <div class="card">
+      <div class="ctitle"><span>Center & Oil Pattern</span><span class="badge">${esc(pat.specs||'House Shot')}</span></div>
+      <div class="pills">${state.patterns.map(p=>`<button class="pill ${p.id===pat.id?'active':''}" onclick="state.activePatternId='${p.id}';saveState();renderAll()">${esc(p.name)}</button>`).join('')}</div>
+      ${pat.notes?`<div style="font-size:11.5px;color:var(--muted);margin-top:6px"><b>Notes:</b> ${esc(pat.notes)}</div>`:''}
+      <label class="lbl" style="margin-top:10px">Lane Condition & Breakdown</label>
+      <div class="pills">${CONDS.map(c=>`<button class="pill ${c.id===state.activeCondition?'active':''}" onclick="state.activeCondition='${c.id}';saveState();renderAll()">${esc(c.label)}</button>`).join('')}</div>
+    </div>
+
+    ${list.map((r,i)=>{
+      const b=state.balls.find(x=>x.id===r.ballId)||state.balls[0];
+      const sel=state.selectedBallId===b.id||(!state.selectedBallId&&i===0);
+      const fk=`${pat.id}|${state.activeCondition}|${b.id}`;
+      const fb=state.feedback[fk]||{chip:'',note:''};
+      return `<div class="card" onclick="state.selectedBallId='${b.id}';saveState();renderAll()" style="cursor:pointer;border:${sel?'2px solid '+b.color:'1px solid var(--border)'}">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:9px">
+          ${b.logoPhoto?`<img src="${b.logoPhoto}" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:2px solid ${b.color}">`:`<div style="width:44px;height:44px;border-radius:10px;background:${b.color};color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:14px">#${i+1}</div>`}
+          <div style="flex:1;min-width:0">
+            <div><span class="badge" style="background:${b.color};color:#fff">#${i+1} Pick</span> <b style="font-size:14px">${esc(b.name)}</b></div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${esc(b.weight)} • ${esc(b.coverstock||'Run AI Sync')} • ${esc(b.pinPosition||'Pin Up')}</div>
+          </div>
+        </div>
+        <ul class="bul">
+          <li><b>Feet:</b> ${esc(r.feet)}</li>
+          <li><b>Target:</b> ${esc(r.target)}</li>
+          <li><b>Finger Position:</b> ${esc(r.finger)}</li>
+          <li><b>Hand Position:</b> ${esc(r.hand)}</li>
+          <li><b>Hand Set Position:</b> <b style="color:${b.color}">${esc(r.handSet)}</b></li>
+        </ul>
+        <div style="background:${hexSoft(b.color)};border-left:3px solid ${b.color};padding:7px 9px;border-radius:8px;font-size:12px;margin-bottom:9px">
+          <b style="color:${b.color}">Pro Tip:</b> ${esc(r.tip)}
+        </div>
+        <div onclick="event.stopPropagation()">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">Quick Shot Feedback:</div>
+          <div class="pills" style="margin-bottom:5px">${CHIPS.map(ch=>`<button class="pill ${fb.chip===ch?'active':''}" style="font-size:10.5px;padding:4px 8px" onclick="setChip('${fk}','${ch}')">${ch}</button>`).join('')}</div>
+          <input value="${esc(fb.note||'')}" placeholder="Optional 1-line reaction note..." onchange="setNote('${fk}',this.value)" style="font-size:12px;padding:7px 9px">
+        </div>
+      </div>`;
+    }).join('')}
+
+    ${recs.length>3?`<button class="btn btn-o" style="margin-bottom:10px" onclick="state.showAllRecs=!state.showAllRecs;renderStrategy()">${state.showAllRecs?'Show Top 3 Only':'Show All '+recs.length+' Options'}</button>`:''}
+
+    <div class="card">
+      <div class="ctitle"><span>Pin-Leave Troubleshooter</span></div>
+      ${LEAVES.map(([l,f])=>`<details class="faq"><summary>${esc(l)}</summary><p>${esc(f)}</p></details>`).join('')}
+    </div>`;
+}
+function setChip(k,c){const o=state.feedback[k]||{chip:'',note:''};o.chip=o.chip===c?'':c;state.feedback[k]=o;saveState();renderStrategy();}
+function setNote(k,n){const o=state.feedback[k]||{chip:'',note:''};o.note=n.trim();state.feedback[k]=o;saveState();}
+
+// === AI SYNC ===
+function buildPrompt(){
+  const p=state.profile;
+  const balls=state.balls.map(b=>({id:b.id,name:b.name,weight:b.weight,pin:b.pinPosition||'Pin Up',layout:b.layout||''}));
+  const pats=state.patterns.map(x=>({id:x.id,name:x.name,notes:x.notes||''}));
+  const keys=[];state.patterns.forEach(x=>CONDS.forEach(c=>keys.push(`${x.id}|${c.id}`)));
+  const fbs=Object.entries(state.feedback).filter(([,v])=>v&&(v.chip||v.note)).map(([k,v])=>`${k}:${[v.chip,v.note].filter(Boolean).join('-')}`);
+  const rule=state.balls.length>=3?'Rank Top 3 distinct balls per pattern|condition key.':'Provide 3 distinct tactical adjustments (Primary, Deeper/Inside, Straighter/Faster) using available ball ID(s).';
+  return `USBC Gold bowling analyst. Cross-evaluate:
+BOWLER: ${p.name||'Bowler'}, ${p.hand}, ${p.style}, Notes="${p.notes||'Standard'}"
+ARSENAL: ${JSON.stringify(balls)}
+PATTERNS: ${JSON.stringify(pats)}
+FEEDBACK: ${fbs.length?fbs.join('; '):'None'}
+RULES:
+- Auto-spellcheck/standardize official ball names ("name") and center/pattern names ("name").
+- Lookup ball coverstock & RG/Diff ("coverstock") and 3-color hex palette ("colors":["#hex1","#hex2","#hex3"]) matching real coverstock/logo colors (put vibrant highlight hex first on dark/black balls like Black Widow 3.0).
+- Lookup center lane surface/topography & pattern specs ("specs") STRICTLY as concise lane telemetry ONLY (e.g. "41 ft • 24 mL • 10:1 Ratio • High-Friction HPL"). NEVER include street addresses, phone numbers, hours, or venue descriptions.
+- ${rule}
+- Generate entries for ALL ${keys.length} keys: ${JSON.stringify(keys)}
+- Each pick is a 7-item array: ["ballId","feet","target","fingerPosition","handPosition","handSetPosition","proTip"] with clock-face handSetPosition ("5:00","5:30","6:00","7:00") for ${p.hand}.
+RETURN ONLY MINIFIED JSON (NO MARKDOWN OR EXTRA TEXT):
+{"balls":{"b1":{"name":"Official Name","coverstock":"Cover & Core","colors":["#ea580c","#1e293b","#f97316"]}},"patterns":{"p1":{"name":"Official Center - Pattern","specs":"41 ft • 24 mL • 10:1 • HPL"}},"recs":{"p1|fresh":[["b1","22","13->8","Index tight, pinky spread","Firm wrist, slight cup","5:30","Pro tip"]]}}`;
+}
+
+function sliceRootJSON(txt){
+  if(!txt||!txt.trim())throw new Error('Clipboard is empty.');
+  const s=txt.replace(/[\u201C\u201D]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/```json/gi,'').replace(/```/g,'');
+  const st=s.indexOf('{');if(st===-1)throw new Error('No JSON object found.');
+  let d=0,inS=false,escCh=false,en=-1;
+  for(let i=st;i<s.length;i++){
+    const c=s[i];
+    if(escCh){escCh=false;continue;}
+    if(c==='\\'){escCh=true;continue;}
+    if(c==='"'){inS=!inS;continue;}
+    if(!inS){if(c==='{')d++;else if(c==='}'){d--;if(d===0){en=i;break;}}}
+  }
+  let sub=en!==-1?s.slice(st,en+1):s.slice(st);
+  sub=sub.replace(/,\s*([}\]])/g,'$1');
+  if(en===-1&&d>0)sub+='}'.repeat(d);
+  return JSON.parse(sub);
+}
+
+function copyStr(str,msg){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(str).then(()=>toast(msg)).catch(()=>fbCopy(str,msg));
+  }else fbCopy(str,msg);
+}
+function fbCopy(str,msg){
+  const t=document.createElement('textarea');t.value=str;document.body.appendChild(t);t.select();document.execCommand('copy');document.body.removeChild(t);toast(msg);
+}
+
+function launchAI(prov){
+  state.activeTab='sync';saveState();
+  copyStr(buildPrompt(),'Prompt copied! Paste in the new AI tab.');
+  const a=document.createElement('a');
+  a.href=prov==='gpt'?'https://chatgpt.com/':'https://www.google.com/search?udm=50';
+  a.target='_blank';a.rel='noopener noreferrer';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+}
+
+async function pasteSync(){
+  try{
+    const txt=await navigator.clipboard.readText();
+    const box=document.getElementById('syncBox');if(box)box.value=txt;
+    importAI(txt);
+  }catch(e){toast('Tap inside the text box below, hit Paste, then tap Import JSON.');}
+}
+
+function importAI(raw){
+  const txt=raw||(document.getElementById('syncBox')&&document.getElementById('syncBox').value)||'';
+  try{
+    const data=sliceRootJSON(txt);
+    let hits=0;
+    if(data.balls)Object.entries(data.balls).forEach(([id,v])=>{
+      const b=state.balls.find(x=>x.id===id);
+      if(b&&v){
+        if(v.name)b.name=String(v.name).trim();
+        if(v.coverstock)b.coverstock=String(v.coverstock).trim();
+        if(Array.isArray(v.colors)){
+          const cols=v.colors.filter(c=>/^#[0-9a-fA-F]{6}$/.test(c));
+          if(cols.length){b.aiColors=cols;if(!b.colorLocked)b.color=cols[0];}
+        }
+        hits++;
+      }
+    });
+    if(data.patterns)Object.entries(data.patterns).forEach(([id,v])=>{
+      const p=state.patterns.find(x=>x.id===id);
+      if(p&&v){
+        if(v.name)p.name=String(v.name).trim();
+        if(v.specs)p.specs=String(v.specs).trim();
+        hits++;
+      }
+    });
+    if(data.recs)Object.entries(data.recs).forEach(([k,arr])=>{
+      if(Array.isArray(arr)&&arr.length){state.recommendations[k]=arr;hits++;}
+    });
+    if(!hits){toast('No matching ball or pattern IDs found.');return;}
+    state.lastSync=new Date().toLocaleString();
+    state.activeTab='strategy';
+    saveState();renderAll();toast('AI Sync complete!');
+  }catch(e){toast('Import error: '+e.message);}
+}
+
+function renderSync(){
+  document.getElementById('view-sync').innerHTML=`
+    <div class="card">
+      <div class="ctitle"><span>1. Generate AI Lane Analysis</span>${state.lastSync?'<span class="badge">Synced</span>':''}</div>
+      <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px;line-height:1.45">Evaluates your <b>${state.balls.length} ball(s)</b>, pin positions, bowler profile, and <b>${state.patterns.length} center/pattern(s)</b> across all 5 breakdown conditions.</p>
+      <button class="btn btn-p" style="margin-bottom:8px" onclick="launchAI('google')">${ic('ext',15)} Copy Prompt & Open Google AI Mode</button>
+      <div class="grid2">
+        <button class="btn btn-o" onclick="launchAI('gpt')">${ic('ext',14)} Open ChatGPT</button>
+        <button class="btn btn-o" onclick="copyStr(buildPrompt(),'Prompt copied!')">${ic('copy',14)} Copy Prompt</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ctitle"><span>2. Paste AI JSON Response</span></div>
+      <button class="btn btn-p" style="margin-bottom:8px" onclick="pasteSync()">${ic('check',15)} Paste from Clipboard & Update</button>
+      <textarea id="syncBox" rows="4" placeholder="Or tap here, paste AI response, and click Import JSON..." style="font-family:monospace;font-size:11.5px;margin-bottom:8px"></textarea>
+      <button class="btn btn-o" onclick="importAI()">Import JSON</button>
+      ${state.lastSync?`<div style="font-size:11px;color:var(--muted);margin-top:6px;text-align:center">Last synced: ${esc(state.lastSync)}</div>`:''}
+    </div>`;
+}
+
+// === SUPPORT ===
+function qrSvg(url){
+  let h=2166136261;for(let i=0;i<url.length;i++){h^=url.charCodeAt(i);h=Math.imul(h,16777619);}
+  const n=21,cells=[];
+  for(let r=0;r<n;r++){
+    for(let c=0;c<n;c++){
+      const f=(r<7&&c<7)||(r<7&&c>=n-7)||(r>=n-7&&c<7);
+      let on=false;
+      if(f){
+        const lr=r>=n-7?r-(n-7):r,lc=c>=n-7?c-(n-7):c;
+        on=lr===0||lr===6||lc===0||lc===6||(lr>=2&&lr<=4&&lc>=2&&lc<=4);
+      }else{
+        on=(((h>>>((r*n+c)%24))^(r*7+c*13))&1)===1;
+      }
+      if(on)cells.push(`<rect x="${c}" y="${r}" width="1" height="1"/>`);
+    }
+  }
+  return `<svg viewBox="0 0 ${n} ${n}" width="110" height="110" style="background:#fff;padding:6px;border-radius:8px;border:1px solid #cbd5e1;fill:#0f172a">${cells.join('')}</svg>`;
+}
+
+function shareApp(){
+  const u=window.location.href;
+  if(navigator.share){navigator.share({title:'StrikeLab Pro',text:'Free AI Bowling Arsenal & Lane Strategy App',url:u}).catch(()=>{});}
+  else copyStr(u,'App link copied to clipboard!');
+}
+
+function renderSupport(){
+  const pp='https://www.paypal.com/qrcodes/managed/47a939c7-a6a0-49f1-bf53-91be87c4b7f8?utm_source=consapp_download';
+  const ca='https://cash.app/$3DLighting';
+  document.getElementById('view-support').innerHTML=`
+    <div class="card">
+      <div class="ctitle"><span>Free for Every Bowler — No Ads, No Subscriptions</span></div>
+      <ul class="bul" style="margin-bottom:10px">
+        <li><b>Beat your average by 20+ pins?</b> Buy the developer a lane-side coffee.</li>
+        <li><b>Climbing the league standings?</b> Fuel future AI & oil-pattern updates.</li>
+        <li><b>Know someone fighting transition?</b> Share StrikeLab Pro with your team.</li>
+      </ul>
+      <div class="grid2" style="margin-bottom:8px">
+        <a href="${pp}" target="_blank" rel="noopener noreferrer" class="btn" style="background:#0070BA;color:#fff;text-decoration:none">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944 3.72a.77.77 0 0 1 .76-.65h6.59c2.77 0 4.69 1.38 4.32 4.18-.44 3.31-2.88 4.96-6.19 4.96H8.37l-1.294 9.127Z"/></svg>
+          PayPal
+        </a>
+        <a href="${ca}" target="_blank" rel="noopener noreferrer" class="btn" style="background:#00D632;color:#052e16;text-decoration:none">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="12" y1="2" x2="12" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          Cash App
+        </a>
+      </div>
+      <div class="grid2" style="margin-bottom:8px">
+        <button class="btn btn-o" onclick="copyStr('$3DLighting','Cashtag $3DLighting copied!')">${ic('copy',14)} Copy $3DLighting</button>
+        <button class="btn btn-o" onclick="state.showQR=!state.showQR;renderSupport()">${ic('qr',14)} ${state.showQR?'Hide QR Codes':'Show QR Codes'}</button>
+      </div>
+      ${state.showQR?`<div class="grid2" style="text-align:center;padding:8px 0">
+        <div>${qrSvg(pp)}<div style="font-size:11px;font-weight:800;margin-top:4px">PayPal Scan</div></div>
+        <div>${qrSvg(ca)}<div style="font-size:11px;font-weight:800;margin-top:4px">$3DLighting Scan</div></div>
+      </div>`:''}
+      <button class="btn btn-p" onclick="shareApp()">${ic('share',15)} Share StrikeLab Pro with a Friend</button>
+    </div>
+
+    <div class="card">
+      <div class="ctitle"><span>Support & Feedback</span></div>
+      <div class="grid2">
+        <a href="mailto:info@3dlighting.us?subject=StrikeLab%20Pro%20Support" class="btn btn-o" style="text-decoration:none">${ic('mail',14)} Email Support</a>
+        <button class="btn btn-o" onclick="copyStr('info@3dlighting.us','Email info@3dlighting.us copied!')">${ic('copy',14)} info@3dlighting.us</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ctitle"><span>Quick FAQ</span></div>
+      <details class="faq"><summary>Where is my arsenal & profile data stored?</summary><p>100% locally in your browser (localStorage). Nothing is uploaded to a third-party server.</p></details>
+      <details class="faq"><summary>How do I update my lane strategy?</summary><p>Open AI Sync, tap Copy Prompt & Open Google AI Mode, paste into the AI chat, copy the JSON reply, and paste it back into StrikeLab Pro.</p></details>
+      <details class="faq"><summary>Why do two centers with the same pattern play differently?</summary><p>Lane surface age, friction, and topography differ by house. Add each center separately in Arsenal with any house notes.</p></details>
+      <details class="faq"><summary>Can I back up my data before switching phones?</summary><p>Yes—use Export Backup in the Profile tab to save a JSON file and Import Backup on your new device.</p></details>
+    </div>`;
+}
+
+function renderAll(){
+  applyTheme();
+  renderNav();
+  if(state.activeTab==='profile')renderProfile();
+  else if(state.activeTab==='arsenal')renderArsenal();
+  else if(state.activeTab==='sync')renderSync();
+  else if(state.activeTab==='strategy')renderStrategy();
+  else if(state.activeTab==='support')renderSupport();
+}
+
+loadState();
+renderAll();
+</script>
+</body>
+</html>
