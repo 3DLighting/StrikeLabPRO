@@ -1,4 +1,4 @@
-/* StrikeLab Pro v7.2 - styles.css */
+/* StrikeLab Pro v7.3 - styles.css */
 :root {
   --primary: #ea580c;
   --primary-dark: #c2410c;
@@ -433,7 +433,7 @@ html, body {
   text-align: center;
 }
 
-.qr-box img, .qr-box canvas {
+.qr-box img {
   width: 140px;
   height: 140px;
   max-width: 100%;
