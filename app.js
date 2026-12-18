@@ -868,8 +868,8 @@ function clearAiJsonInput() {
   if (!el) return;
   el.value = "";
   showToast("Paste box cleared");
+  
 }
-
 function buildPatternSyncPrompt() {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prof = state.profile;
@@ -889,10 +889,6 @@ function buildPatternSyncPrompt() {
     ? `For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance (e.g. "Index slight spread, pinky tucked, steady off-hand support").`
     : `For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").`;
 
-  const exampleGrip = prof.style === "Two-Handed"
-    ? "Index slight spread, pinky tucked, steady off-hand support"
-    : "Index spread, pinky tucked";
-
   return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
 
 Bowler: ${prof.hand} ${prof.style}, ${prof.speed} mph, ${prof.rev} RPM${prof.pap ? `, PAP ${prof.pap}` : ""}
@@ -903,14 +899,13 @@ ${ballLines}${fbSection}
 Rules:
 1. Auto-spellcheck and standardize both ball names and the oil pattern name. When a bowling center is included (e.g. "stone street AMF woodstock" or "stone street delk bowlero"), format the pattern "name" cleanly as "Pattern Name - Center Name" (e.g. "Stone Street - AMF Woodstock" or "Stone Street - Bowlero Delk").
 2. Fill missing ball coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (put vibrant accent/logo colors first for dark/black balls).
-3. For the oil pattern "specs", return a rich pipe-separated breakdown including forward/reverse volume split, ratio details, and house lane surface behavior (e.g. "Length: 42 ft | Volume: 23.15 mL (11.50 mL Fwd / 11.65 mL Rev) | Ratio: 10.50:1 (22' 9.6:1, 40' 4.1:1) | Surface: High-Friction AMF HPL Synthetic Lanes (Earlier midlane read & stronger backend hook than Brunswick synthetics)"). ZERO street addresses, phone numbers, or venue contact info.
+3. For the oil pattern "specs", return a rich pipe-separated breakdown including forward/reverse volume split, ratio details, and lane surface behavior tailored to the requested center/pattern (e.g. "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"). ZERO street addresses, phone numbers, or venue contact info.
 4. ${countRule}
 5. Each recommendation item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}
 
 Exact JSON Schema:
-{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"Length: 42 ft | Volume: 23.15 mL (11.50 mL Fwd / 11.65 mL Rev) | Ratio: 10.50:1 (22' 9.6:1, 40' 4.1:1) | Surface: High-Friction AMF HPL Synthetic Lanes (Earlier midlane read & stronger backend hook than Brunswick synthetics)"},"recs":{"fresh":[["b1","22","11","${exampleGrip}","Up the back","6:00","Tip"]],"transition":[],"burn":[],"carrydown":[],"crankers":[]}}`;
+{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"},"recs":{"fresh":[["b1","<feet>","<target>","<finger/grip>","<hand release>","<clock set>","<tip>"]],"transition":[],"burn":[],"carrydown":[],"crankers":[]}}`;
 }
-
 function copyPromptOnly() {
   copyText(buildPatternSyncPrompt(), "Prompt copied to clipboard");
 }
