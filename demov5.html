@@ -241,17 +241,16 @@
           <p>Yes. Open the site in Safari (iOS) or Chrome (Android), tap Share or the browser menu, and choose Add to Home Screen for full-screen app access.</p>
         </details>
       </div>
-    </section>
-
+        </section>
   </main>
 
-  <!-- BALL ADD / EDIT MODAL -->
-  <div id="ballModal" class="modal-backdrop">
+  <div id="ballModal" class="modal-backdrop" onclick="if(event.target===this)closeBallModal()">
     <div class="modal-sheet">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <h3 id="ballModalTitle" class="card-title" style="margin:0;">Add Bowling Ball</h3>
         <button class="btn btn-sm" onclick="closeBallModal()">Close</button>
       </div>
+
       <input type="hidden" id="editBallId" />
       <div class="grid-2">
         <div class="field">
@@ -272,7 +271,7 @@
 
       <div class="field">
         <label>Coverstock Theme Color (AI Swatches + Custom Override)</label>
-        <div id="ballSwatchesWrap" class="swatch-row"></div>
+        <div id="ballSwatchRow" class="swatch-row"></div>
       </div>
 
       <div class="field">
@@ -282,8 +281,9 @@
 
       <div class="field">
         <label for="ballLayoutInput">Drill Layout / Surface Notes (Optional)</label>
-        <input id="ballLayoutInput" class="input" type="text" placeholder="e.g. 50 x 4.5 x 35 • 2000 Abralon" />
+        <input id="ballLayoutInput" class="input" type="text" placeholder="e.g. 50 x 4.5 x 35, 2000 Abralon" />
       </div>
+
 
       <div class="grid-2" style="margin-bottom:12px;">
         <div class="photo-slot">
