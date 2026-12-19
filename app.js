@@ -1,4 +1,4 @@
-// StrikeLab Pro v7.5 - app.js (Matrix-Backed, Ball-Weighted Live Calc, Notes & Card Troubleshooter)
+// StrikeLab Pro v7.6 - app.js (Card-Scoped Keys, Safer Spec String Parser & Cleanup)
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 
@@ -64,39 +64,6 @@ const CONDITIONS = [
   { id: "crankers", label: "Crankers Burning Line" }
 ];
 
-const TROUBLE_ITEMS = [
-  {
-    id: "flat10",
-    label: "Flat 10 / Weak 7",
-    rh: "Ball is burning up early in friction and deflecting. Move left with feet/arrows (or loft 1-2 ft) to save energy for the pins.",
-    lh: "Ball is burning up early in friction and deflecting. Move right with feet/arrows (or loft 1-2 ft) to save energy for the pins."
-  },
-  {
-    id: "ring10",
-    label: "Ringing 10 / 7",
-    rh: "Ball is driving slightly too late with steep entry angle. Move right with feet (or drop hand set from 6:00 to 5:30) to get into a roll earlier.",
-    lh: "Ball is driving slightly too late with steep entry angle. Move left with feet (or drop hand set from 6:00 to 6:30) to get into a roll earlier."
-  },
-  {
-    id: "high",
-    label: "Brooklyn / High Flush",
-    rh: "Hooking too early in the midlane. Move left with feet/arrows, or ball down to a cleaner/pearl option.",
-    lh: "Hooking too early in the midlane. Move right with feet/arrows, or ball down to a cleaner/pearl option."
-  },
-  {
-    id: "light",
-    label: "Light Pocket / Washout",
-    rh: "Skidding past the breakpoint. Move right with feet/arrows, or slow ball speed by ~0.5 mph.",
-    lh: "Skidding past the breakpoint. Move left with feet/arrows, or slow ball speed by ~0.5 mph."
-  },
-  {
-    id: "split",
-    label: "4-9 / 3-6-10 Split",
-    rh: "Coming in behind the headpin or hitting flat. Move left with feet only (keep target) to soften entry angle.",
-    lh: "Coming in behind the headpin or hitting flat. Move right with feet only (keep target) to soften entry angle."
-  }
-];
-
 // HELPERS
 function escapeHtml(str) {
   return String(str ?? "")
@@ -107,15 +74,37 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function makeSlotKey(ballId, idx = 0) {
+  return `${ballId}__${idx}`;
+}
+
+function parseSlotKey(slotKey) {
+  const str = String(slotKey || "");
+  const parts = str.split("__");
+  if (parts.length >= 2) {
+    const idx = parseInt(parts[parts.length - 1], 10);
+    return {
+      ballId: parts.slice(0, -1).join("__"),
+      slotIdx: Number.isFinite(idx) ? idx : 0
+    };
+  }
+  return { ballId: str, slotIdx: 0 };
+}
+
 function normalizeBallSpecs(ball = {}) {
   const rawSpecs = String(ball.specs || "");
-  const rgMatch = rawSpecs.match(/(\d\.\d{1,3})/);
-  const diffMatch = rawSpecs.match(/(\.?\d{2,3})(?!.*\d)/);
+  const rgMatch = rawSpecs.match(/\b(?:rg|min\s*rg)?[:\s-]*([23]\.\d{1,3})\b/i) || rawSpecs.match(/(\d\.\d{1,3})/);
+
+  // Prefer explicit Diff / Max Diff over Int Diff / Intermediate Diff
+  const diffMatch =
+    rawSpecs.match(/\b(?:max\s*diff|total\s*diff|diff)[:\s-]*(\.?0?\.\d{2,3}|0?\.\d{2,3}|\.\d{2,3})\b/i) ||
+    rawSpecs.match(/(?<!int(?:ermediate)?\s*(?:diff)?[:\s-]*)(\.?0?\.\d{2,3}|\.\d{2,3})(?!.*\d)/i);
 
   const rg = rgMatch ? Number(rgMatch[1]) : null;
   let diff = null;
   if (diffMatch) {
-    const parsed = Number(diffMatch[1].startsWith(".") ? `0${diffMatch[1]}` : diffMatch[1]);
+    const rawDiff = diffMatch[1].replace(/^0?\./, "0.");
+    const parsed = Number(rawDiff.startsWith(".") ? `0${rawDiff}` : rawDiff);
     diff = Number.isFinite(parsed) ? parsed : null;
   }
 
@@ -437,7 +426,7 @@ function clearByokKey() {
 // BACKUP / IMPORT / RESET
 function exportBackup() {
   const cleanExport = {
-    version: "7.5",
+    version: "7.6",
     exportedAt: new Date().toISOString(),
     profile: state.profile,
     balls: state.balls,
@@ -838,20 +827,23 @@ function deletePattern() {
 }
 
 // LIVE BALL-WEIGHTED PRO TIP ENGINE
-function buildLiveProTip(ball, recRow, patId, condId) {
+function buildLiveProTip(ball, recRow, patId, condId, slotIdx = 0) {
   const cell = state.matrices?.[patId]?.[ball.id]?.[condId] || null;
   const baseTip = (cell && cell.tip) || recRow[6] || "Keep tempo smooth through the release.";
+  const slotKey = makeSlotKey(ball.id, slotIdx);
 
   const sinceTs = (state.lastSyncedAt && state.lastSyncedAt[patId]) || 0;
   const allEvents = (state.shotEvents && state.shotEvents[patId]) || [];
-  const postSyncEvents = allEvents.filter(e => e.ballId === ball.id && e.condition === condId && e.ts >= sinceTs);
+  const matchesSlot = e => e.condition === condId && (e.slotKey === slotKey || (!e.slotKey && slotIdx === 0 && e.ballId === ball.id));
+
+  const postSyncEvents = allEvents.filter(e => matchesSlot(e) && e.ts >= sinceTs);
   const ballEvents = postSyncEvents.length
     ? postSyncEvents
-    : allEvents.filter(e => e.ballId === ball.id && e.condition === condId);
+    : allEvents.filter(matchesSlot);
 
   const lastEvent = ballEvents[ballEvents.length - 1];
   const patNotes = (state.notes && state.notes[patId]) || [];
-  const lastNote = [...patNotes].reverse().find(n => n.ballId === ball.id && n.condition === condId);
+  const lastNote = [...patNotes].reverse().find(n => n.condition === condId && (n.slotKey === slotKey || (!n.slotKey && slotIdx === 0 && n.ballId === ball.id)));
 
   if (!lastEvent) {
     const noteSuffix = lastNote ? ` Note: "${lastNote.text}"` : "";
@@ -1012,9 +1004,10 @@ function renderStrategy() {
     rows.forEach((r, idx) => {
       const ball = state.balls.find(b => b.id === r[0]) || state.balls[0];
       if (!ball) return;
-      const safeId = escapeHtml(ball.id);
+      const slotKey = makeSlotKey(ball.id, idx);
+      const safeSlotKey = escapeHtml(slotKey);
       const rankLabel = state.balls.length === 1 ? `Line Option #${idx + 1}` : `#${idx + 1} Recommended Ball`;
-      const tipInfo = buildLiveProTip(ball, r, activePat.id, state.activeCondition);
+      const tipInfo = buildLiveProTip(ball, r, activePat.id, state.activeCondition, idx);
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `
@@ -1037,23 +1030,23 @@ function renderStrategy() {
         </ul>
         <div style="display:flex;gap:8px;margin-top:10px;">
           <input
-            id="freeformFeedbackInput-${safeId}"
+            id="freeformFeedbackInput-${safeSlotKey}"
             type="text"
             placeholder="Lane/shot note for ${escapeHtml(ball.name)}..."
-            onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeId}', this);}"
+            onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeSlotKey}', this);}"
             style="flex:1;"
           />
-          <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeId}', this.previousElementSibling)">Save Note</button>
+          <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeSlotKey}', this.previousElementSibling)">Save Note</button>
         </div>
         <hr style="border:none;border-top:1px solid var(--border);margin:12px 0 10px;" />
         <div>
           <span class="section-label">Shot Troubleshooter &amp; Reaction Log</span>
           <div class="pill-row" style="margin-bottom:0;">
-            <button type="button" class="pill" onclick="logShotReaction('${safeId}','Strike / Pure','')">Strike</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeId}','Flat 10','flat10')">Flat 10</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeId}','Ringing 10','ring10')">Ringing 10</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeId}','Brooklyn / High','high')">High / Early</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeId}','Light / Washout','light')">Light / Skid</button>
+            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Strike / Pure','')">Strike</button>
+            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Flat 10','flat10')">Flat 10</button>
+            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Ringing 10','ring10')">Ringing 10</button>
+            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Brooklyn / High','high')">High / Early</button>
+            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Light / Washout','light')">Light / Skid</button>
           </div>
         </div>
         <div class="pro-tip-box" style="margin-top:10px;">
@@ -1069,14 +1062,15 @@ function renderStrategy() {
   }
 }
 
-function addFreeformFeedback(ballId, inputEl) {
+function addFreeformFeedback(slotKey, inputEl) {
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
-  const input = inputEl || document.getElementById(`freeformFeedbackInput-${ballId}`);
+  const input = inputEl || document.getElementById(`freeformFeedbackInput-${slotKey}`);
   if (!activePat || !input) return;
 
   const text = input.value.trim();
   if (!text) return showToast("Type a lane or shot note first");
 
+  const { ballId, slotIdx } = parseSlotKey(slotKey);
   const patId = activePat.id;
   const condId = state.activeCondition || "fresh";
   const ball = state.balls.find(b => b.id === ballId) || state.balls[0];
@@ -1084,6 +1078,7 @@ function addFreeformFeedback(ballId, inputEl) {
   if (!state.notes[patId]) state.notes[patId] = [];
   state.notes[patId].push({
     ballId: ball ? ball.id : null,
+    slotKey: makeSlotKey(ball ? ball.id : ballId, slotIdx),
     condition: condId,
     text,
     ts: Date.now()
@@ -1105,8 +1100,9 @@ function addFreeformFeedback(ballId, inputEl) {
   showToast("Note saved for next sync");
 }
 
-function logShotReaction(ballId, label, troubleId) {
+function logShotReaction(slotKey, label, troubleId) {
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
+  const { ballId, slotIdx } = parseSlotKey(slotKey);
   const ball = state.balls.find(b => b.id === ballId);
   if (!activePat || !ball) return;
 
@@ -1122,6 +1118,7 @@ function logShotReaction(ballId, label, troubleId) {
   if (!state.shotEvents[patId]) state.shotEvents[patId] = [];
   state.shotEvents[patId].push({
     ballId,
+    slotKey: makeSlotKey(ballId, slotIdx),
     condition: condId,
     symptomId: troubleId || "strike",
     label,
@@ -1327,10 +1324,10 @@ function applyAIJson() {
       if (target) {
         if (ub.name) target.name = ub.name;
         if (ub.cover) target.cover = ub.cover;
-        if (ub.specs) {
+        if (typeof ub.specs === "string" && ub.specs.trim()) {
           const incomingMeta = normalizeBallSpecs({ specs: ub.specs });
           if (!incomingMeta.flags.includes("diff_exceeds_usbc_max")) {
-            target.specs = ub.specs;
+            target.specs = ub.specs.trim();
           } else {
             showToast(`Warning: AI returned unverified spec for ${target.name}`);
           }
