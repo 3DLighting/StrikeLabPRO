@@ -1,10 +1,11 @@
-// StrikeLab Pro v7.6 - app.js (Card-Scoped Keys, Safer Spec String Parser & Cleanup)
+// StrikeLab Pro v7.7 - app.js (Card-Scoped Keys, Safer Spec String Parser & Strategy Theme Sync)
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 
 const DEFAULT_STATE = {
   activeTab: "strategy",
   selectedBallId: "b1",
+  selectedStrategySlotKey: null,
   activePatternId: "p1",
   activeCondition: "fresh",
   activeTroubleBallId: null,
@@ -95,7 +96,6 @@ function normalizeBallSpecs(ball = {}) {
   const rawSpecs = String(ball.specs || "");
   const rgMatch = rawSpecs.match(/\b(?:rg|min\s*rg)?[:\s-]*([23]\.\d{1,3})\b/i) || rawSpecs.match(/(\d\.\d{1,3})/);
 
-  // Prefer explicit Diff / Max Diff over Int Diff / Intermediate Diff
   const diffMatch =
     rawSpecs.match(/\b(?:max\s*diff|total\s*diff|diff)[:\s-]*(\.?0?\.\d{2,3}|0?\.\d{2,3}|\.\d{2,3})\b/i) ||
     rawSpecs.match(/(?<!int(?:ermediate)?\s*(?:diff)?[:\s-]*)(\.?0?\.\d{2,3}|\.\d{2,3})(?!.*\d)/i);
@@ -331,7 +331,7 @@ function applyTheme() {
   }
   document.body.classList.remove("support-theme");
   const activeBall = state.balls.find(b => b.id === state.selectedBallId) || state.balls[0];
-  const hex = (activeBall && activeBall.color) || "#ea580c";
+  const hex = /^#[0-9a-fA-F]{3,6}$/.test(activeBall?.color || "") ? activeBall.color : "#ea580c";
   const { r, g, b } = hexToRgb(hex);
   const root = document.documentElement;
   root.style.setProperty("--primary", hex);
@@ -339,6 +339,33 @@ function applyTheme() {
   root.style.setProperty("--bg", `rgba(${r}, ${g}, ${b}, 0.08)`);
   root.style.setProperty("--soft", `rgba(${r}, ${g}, ${b}, 0.14)`);
   root.style.setProperty("--border", `rgba(${r}, ${g}, ${b}, 0.32)`);
+}
+
+function syncStrategyCardSelectionInDom() {
+  const cardsEl = document.getElementById("strategyCards");
+  if (!cardsEl) return;
+  cardsEl.querySelectorAll(".strategy-card").forEach(card => {
+    const isSynced = card.dataset.slotKey === state.selectedStrategySlotKey;
+    card.classList.toggle("synced", isSynced);
+    card.setAttribute("aria-pressed", isSynced ? "true" : "false");
+    const hex = card.dataset.ballColor || "#ea580c";
+    const { r, g, b } = hexToRgb(hex);
+    card.style.borderColor = isSynced ? hex : "";
+    card.style.boxShadow = isSynced ? `0 8px 24px rgba(${r}, ${g}, ${b}, 0.22)` : "";
+  });
+}
+
+function selectStrategyCard(slotKey, ballId) {
+  const { ballId: parsedBallId } = parseSlotKey(slotKey);
+  const resolvedBallId = ballId || parsedBallId;
+  if (!state.balls.some(b => b.id === resolvedBallId)) return;
+
+  state.selectedStrategySlotKey = slotKey;
+  state.selectedBallId = resolvedBallId;
+  saveState();
+  applyTheme();
+  renderArsenal();
+  syncStrategyCardSelectionInDom();
 }
 
 function switchTab(tab) {
@@ -426,7 +453,7 @@ function clearByokKey() {
 // BACKUP / IMPORT / RESET
 function exportBackup() {
   const cleanExport = {
-    version: "7.6",
+    version: "7.7",
     exportedAt: new Date().toISOString(),
     profile: state.profile,
     balls: state.balls,
@@ -470,6 +497,7 @@ function handleImportFile(e) {
         state.patterns = data.patterns;
         state.activePatternId = state.patterns[0].id;
       }
+      state.selectedStrategySlotKey = null;
       if (data.recs && typeof data.recs === "object") state.recs = data.recs;
       if (data.lastSyncedAt && typeof data.lastSyncedAt === "object") state.lastSyncedAt = data.lastSyncedAt;
       if (data.shotEvents && typeof data.shotEvents === "object") state.shotEvents = data.shotEvents;
@@ -555,6 +583,7 @@ function renderArsenal() {
 
 function selectBall(id) {
   state.selectedBallId = id;
+  state.selectedStrategySlotKey = null;
   saveState();
   applyTheme();
   renderArsenal();
@@ -729,6 +758,7 @@ function saveBall() {
       layoutImg: modalLayoutImg
     });
     state.selectedBallId = newId;
+    state.selectedStrategySlotKey = null;
   }
   refreshAllMatrices();
   saveState();
@@ -747,7 +777,10 @@ function deleteBall() {
   const ball = state.balls.find(b => b.id === id);
   if (!confirm(`Delete "${ball ? ball.name : "this ball"}"?`)) return;
   state.balls = state.balls.filter(b => b.id !== id);
-  if (state.selectedBallId === id) state.selectedBallId = state.balls[0].id;
+  if (state.selectedBallId === id) {
+    state.selectedBallId = state.balls[0].id;
+    state.selectedStrategySlotKey = null;
+  }
   refreshAllMatrices();
   saveState();
   closeBallModal();
@@ -957,6 +990,7 @@ function renderStrategy() {
     btn.textContent = p.name;
     btn.onclick = () => {
       state.activePatternId = p.id;
+      state.selectedStrategySlotKey = null;
       saveState();
       renderAll();
     };
@@ -977,6 +1011,7 @@ function renderStrategy() {
     btn.textContent = c.label;
     btn.onclick = () => {
       state.activeCondition = c.id;
+      state.selectedStrategySlotKey = null;
       saveState();
       renderStrategy();
     };
@@ -1001,20 +1036,46 @@ function renderStrategy() {
   if (!rows.length) {
     cardsEl.innerHTML = `<div class="card"><h3 class="card-title" style="font-size:18px;">No Synced Plan for ${escapeHtml(activePat ? activePat.name : "Pattern")} Yet</h3><p class="card-sub">Open AI Sync to generate tailored board lines, hand positions, and ball rankings for this pattern.</p><button type="button" class="btn btn-primary" onclick="switchTab('sync')">Go to AI Sync</button></div>`;
   } else {
+    const defaultSlotKey = makeSlotKey((state.balls.find(b => b.id === rows[0][0]) || state.balls[0] || { id: "b1" }).id, 0);
+    const activeSlotKey = state.selectedStrategySlotKey || defaultSlotKey;
+
     rows.forEach((r, idx) => {
       const ball = state.balls.find(b => b.id === r[0]) || state.balls[0];
       if (!ball) return;
       const slotKey = makeSlotKey(ball.id, idx);
       const safeSlotKey = escapeHtml(slotKey);
+      const accentHex = /^#[0-9a-fA-F]{3,6}$/.test(ball.color || "") ? ball.color : "#ea580c";
+      const { r: cr, g: cg, b: cb } = hexToRgb(accentHex);
+      const isSelectedCard = slotKey === activeSlotKey;
       const rankLabel = state.balls.length === 1 ? `Line Option #${idx + 1}` : `#${idx + 1} Recommended Ball`;
       const tipInfo = buildLiveProTip(ball, r, activePat.id, state.activeCondition, idx);
       const card = document.createElement("div");
-      card.className = "card";
+      card.className = `card strategy-card${isSelectedCard ? " synced" : ""}`;
+      card.dataset.slotKey = slotKey;
+      card.dataset.ballColor = accentHex;
+      card.setAttribute("role", "button");
+      card.setAttribute("tabindex", "0");
+      card.setAttribute("aria-pressed", isSelectedCard ? "true" : "false");
+      if (isSelectedCard) {
+        card.style.borderColor = accentHex;
+        card.style.boxShadow = `0 8px 24px rgba(${cr}, ${cg}, ${cb}, 0.22)`;
+      }
+      card.onclick = (e) => {
+        if (e.target.closest("input, button, textarea, select, label")) return;
+        selectStrategyCard(slotKey, ball.id);
+      };
+      card.onkeydown = (e) => {
+        if (e.target !== card) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          selectStrategyCard(slotKey, ball.id);
+        }
+      };
       card.innerHTML = `
         <span class="rank-badge">${rankLabel}</span>
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
           <div class="ball-thumb" style="width:44px;height:44px;">
-            ${ball.logoImg ? `<img src="${ball.logoImg}" alt="${escapeHtml(ball.name)}" />` : `<div class="ball-dot" style="background:${escapeHtml(ball.color || "#ea580c")};"></div>`}
+            ${ball.logoImg ? `<img src="${ball.logoImg}" alt="${escapeHtml(ball.name)}" />` : `<div class="ball-dot" style="background:${escapeHtml(accentHex)};"></div>`}
           </div>
           <div>
             <div class="ball-name">${escapeHtml(ball.name)}</div>
@@ -1171,6 +1232,7 @@ function renderSync() {
 
 function onSyncPatternChange() {
   state.activePatternId = document.getElementById("syncPatternSelect").value;
+  state.selectedStrategySlotKey = null;
   saveState();
   renderSync();
 }
@@ -1357,6 +1419,7 @@ function applyAIJson() {
     state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
     state.lastSyncedAt[targetPat.id] = Date.now();
     state.activePatternId = targetPat.id;
+    state.selectedStrategySlotKey = null;
   }
 
   document.getElementById("aiJsonInput").value = "";
