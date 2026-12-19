@@ -1,4 +1,4 @@
-// StrikeLab Pro v7.3 - app.js (Cleaned, Style-Aware & Spec-Sanitized)
+// StrikeLab Pro v7.4 - app.js (Matrix-Backed, Ball-Weighted Live Calc & Notes)
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 
@@ -7,6 +7,7 @@ const DEFAULT_STATE = {
   selectedBallId: "b1",
   activePatternId: "p1",
   activeCondition: "fresh",
+  activeTroubleBallId: null,
   profile: {
     name: "Bowler",
     hand: "RH",
@@ -39,6 +40,10 @@ const DEFAULT_STATE = {
     }
   ],
   recs: {},
+  matrices: {},
+  lastSyncedAt: {},
+  shotEvents: {},
+  notes: {},
   feedback: {}
 };
 
@@ -63,32 +68,32 @@ const TROUBLE_ITEMS = [
   {
     id: "flat10",
     label: "Flat 10 / Weak 7",
-    rh: "Ball is burning up early in friction and deflecting. Move 2 boards LEFT with feet + 1 board LEFT at arrows (or loft 1-2 ft) to save energy for the pins.",
-    lh: "Ball is burning up early in friction and deflecting. Move 2 boards RIGHT with feet + 1 board RIGHT at arrows (or loft 1-2 ft) to save energy for the pins."
+    rh: "Ball is burning up early in friction and deflecting. Move left with feet/arrows (or loft 1-2 ft) to save energy for the pins.",
+    lh: "Ball is burning up early in friction and deflecting. Move right with feet/arrows (or loft 1-2 ft) to save energy for the pins."
   },
   {
     id: "ring10",
     label: "Ringing 10 / 7",
-    rh: "Ball is driving slightly too late with steep entry angle. Move 1 board RIGHT with feet (or drop hand set from 6:00 to 5:30) to get into a roll earlier.",
-    lh: "Ball is driving slightly too late with steep entry angle. Move 1 board LEFT with feet (or drop hand set from 6:00 to 6:30) to get into a roll earlier."
+    rh: "Ball is driving slightly too late with steep entry angle. Move right with feet (or drop hand set from 6:00 to 5:30) to get into a roll earlier.",
+    lh: "Ball is driving slightly too late with steep entry angle. Move left with feet (or drop hand set from 6:00 to 6:30) to get into a roll earlier."
   },
   {
     id: "high",
     label: "Brooklyn / High Flush",
-    rh: "Hooking too early in the midlane. Move 3 boards LEFT with feet + 2 boards LEFT at arrows, or switch down to your cleaner/pearl ball.",
-    lh: "Hooking too early in the midlane. Move 3 boards RIGHT with feet + 2 boards RIGHT at arrows, or switch down to your cleaner/pearl ball."
+    rh: "Hooking too early in the midlane. Move left with feet/arrows, or ball down to a cleaner/pearl option.",
+    lh: "Hooking too early in the midlane. Move right with feet/arrows, or ball down to a cleaner/pearl option."
   },
   {
     id: "light",
     label: "Light Pocket / Washout",
-    rh: "Skidding past the breakpoint. Move 2 boards RIGHT with feet + 1 board RIGHT at arrows, or slow ball speed by ~0.5 mph.",
-    lh: "Skidding past the breakpoint. Move 2 boards LEFT with feet + 1 board LEFT at arrows, or slow ball speed by ~0.5 mph."
+    rh: "Skidding past the breakpoint. Move right with feet/arrows, or slow ball speed by ~0.5 mph.",
+    lh: "Skidding past the breakpoint. Move left with feet/arrows, or slow ball speed by ~0.5 mph."
   },
   {
     id: "split",
     label: "4-9 / 3-6-10 Split",
-    rh: "Coming in behind the headpin or hitting flat. Move 2 boards LEFT with feet only (keep target) to soften entry angle.",
-    lh: "Coming in behind the headpin or hitting flat. Move 2 boards RIGHT with feet only (keep target) to soften entry angle."
+    rh: "Coming in behind the headpin or hitting flat. Move left with feet only (keep target) to soften entry angle.",
+    lh: "Coming in behind the headpin or hitting flat. Move right with feet only (keep target) to soften entry angle."
   }
 ];
 
@@ -129,6 +134,103 @@ function normalizeBallSpecs(ball = {}) {
     flags,
     isVerified: flags.length === 0
   };
+}
+
+function classifyBallProfile(ball = {}) {
+  const coverText = `${ball.cover || ""} ${ball.name || ""}`.toLowerCase();
+  const specsText = String(ball.specs || "").toLowerCase();
+  const pinText = String(ball.pin || "").toLowerCase();
+  const meta = normalizeBallSpecs(ball);
+
+  let coverType = "hybrid";
+  if (/urethane|tank|pitch|purple/.test(coverText)) coverType = "urethane";
+  else if (/pearl|shiny|tx-16 pearl|hk22 pearl/.test(coverText)) coverType = "pearl";
+  else if (/solid|aggression|invincible/.test(coverText)) coverType = "solid";
+
+  const isAsym = /asym|symmetric\s*=\s*no|flip/.test(specsText) || (meta.diff !== null && meta.diff >= 0.05);
+  const isEarlyPin = /pin down|short pin|stacked/.test(pinText);
+
+  return { coverType, isAsym, isEarlyPin, meta };
+}
+
+function parseBoardNum(val, fallback) {
+  const m = String(val ?? "").match(/(\d+(?:\.\d+)?)/);
+  return m ? parseFloat(m[1]) : fallback;
+}
+
+function formatBoard(num, isLH) {
+  const clamped = Math.max(1, Math.min(39, Math.round(num * 2) / 2));
+  const side = isLH ? (clamped <= 20 ? "L" : "R") : (clamped <= 20 ? "R" : "L");
+  return `${clamped} (${side})`;
+}
+
+function pickSwapBall(currentBall, direction, balls) {
+  const others = balls.filter(b => b.id !== currentBall.id);
+  if (!others.length) return null;
+  const curMeta = normalizeBallSpecs(currentBall);
+
+  const scored = others.map(b => {
+    const meta = normalizeBallSpecs(b);
+    const cover = String(b.cover || "").toLowerCase();
+    let score = 0;
+
+    if (direction === "down") {
+      if (/pearl|urethane/.test(cover)) score += 3;
+      else if (/hybrid/.test(cover)) score += 2;
+      else if (/solid/.test(cover)) score -= 2;
+      if (curMeta.diff !== null && meta.diff !== null && meta.diff < curMeta.diff) score += 2;
+      if (curMeta.rg !== null && meta.rg !== null && meta.rg > curMeta.rg) score += 1;
+    } else {
+      if (/solid/.test(cover)) score += 3;
+      else if (/hybrid/.test(cover)) score += 2;
+      else if (/pearl/.test(cover)) score -= 1;
+      if (curMeta.diff !== null && meta.diff !== null && meta.diff > curMeta.diff) score += 2;
+      if (curMeta.rg !== null && meta.rg !== null && meta.rg < curMeta.rg) score += 1;
+    }
+    return { ball: b, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0].ball;
+}
+
+function buildPatternMatrix(patId, recsObj = {}) {
+  const matrix = {};
+  state.balls.forEach(ball => {
+    const profile = classifyBallProfile(ball);
+    matrix[ball.id] = {};
+
+    CONDITIONS.forEach(cond => {
+      const rows = Array.isArray(recsObj[cond.id]) ? recsObj[cond.id] : [];
+      const row = rows.find(r => r[0] === ball.id) || rows[0] || [];
+      const altRow = rows.find(r => r[0] && r[0] !== ball.id);
+
+      matrix[ball.id][cond.id] = {
+        feet: parseBoardNum(row[1], 20),
+        target: parseBoardNum(row[2], 10),
+        grip: row[3] || getDefaultFingerGrip(state.profile.style),
+        release: row[4] || "Behind ball",
+        clock: row[5] || "6:00",
+        tip: row[6] || "",
+        bailoutBallId: altRow ? altRow[0] : null,
+        coverType: profile.coverType,
+        isAsym: profile.isAsym,
+        isEarlyPin: profile.isEarlyPin,
+        layoutStatus: profile.meta.layoutStatus,
+        flags: profile.meta.flags
+      };
+    });
+  });
+  return matrix;
+}
+
+function refreshAllMatrices() {
+  if (!state.matrices || typeof state.matrices !== "object") state.matrices = {};
+  Object.keys(state.recs || {}).forEach(patId => {
+    if (state.recs[patId]) {
+      state.matrices[patId] = buildPatternMatrix(patId, state.recs[patId]);
+    }
+  });
 }
 
 function getDefaultFingerGrip(style) {
@@ -179,6 +281,10 @@ function loadState() {
       balls: Array.isArray(parsed.balls) && parsed.balls.length ? parsed.balls : JSON.parse(JSON.stringify(DEFAULT_STATE.balls)),
       patterns: Array.isArray(parsed.patterns) && parsed.patterns.length ? parsed.patterns : JSON.parse(JSON.stringify(DEFAULT_STATE.patterns)),
       recs: parsed.recs && typeof parsed.recs === "object" ? parsed.recs : {},
+      matrices: parsed.matrices && typeof parsed.matrices === "object" ? parsed.matrices : {},
+      lastSyncedAt: parsed.lastSyncedAt && typeof parsed.lastSyncedAt === "object" ? parsed.lastSyncedAt : {},
+      shotEvents: parsed.shotEvents && typeof parsed.shotEvents === "object" ? parsed.shotEvents : {},
+      notes: parsed.notes && typeof parsed.notes === "object" ? parsed.notes : {},
       feedback: parsed.feedback && typeof parsed.feedback === "object" ? parsed.feedback : {}
     };
     if (!merged.balls.some(b => b.id === merged.selectedBallId)) {
@@ -331,12 +437,15 @@ function clearByokKey() {
 // BACKUP / IMPORT / RESET
 function exportBackup() {
   const cleanExport = {
-    version: "7.3",
+    version: "7.4",
     exportedAt: new Date().toISOString(),
     profile: state.profile,
     balls: state.balls,
     patterns: state.patterns,
     recs: state.recs,
+    lastSyncedAt: state.lastSyncedAt,
+    shotEvents: state.shotEvents,
+    notes: state.notes,
     feedback: state.feedback
   };
   const blob = new Blob([JSON.stringify(cleanExport, null, 2)], { type: "application/json" });
@@ -373,7 +482,11 @@ function handleImportFile(e) {
         state.activePatternId = state.patterns[0].id;
       }
       if (data.recs && typeof data.recs === "object") state.recs = data.recs;
+      if (data.lastSyncedAt && typeof data.lastSyncedAt === "object") state.lastSyncedAt = data.lastSyncedAt;
+      if (data.shotEvents && typeof data.shotEvents === "object") state.shotEvents = data.shotEvents;
+      if (data.notes && typeof data.notes === "object") state.notes = data.notes;
       if (data.feedback && typeof data.feedback === "object") state.feedback = data.feedback;
+      refreshAllMatrices();
       saveState();
       renderAll();
       showToast("Backup restored");
@@ -628,6 +741,7 @@ function saveBall() {
     });
     state.selectedBallId = newId;
   }
+  refreshAllMatrices();
   saveState();
   closeBallModal();
   renderAll();
@@ -645,6 +759,7 @@ function deleteBall() {
   if (!confirm(`Delete "${ball ? ball.name : "this ball"}"?`)) return;
   state.balls = state.balls.filter(b => b.id !== id);
   if (state.selectedBallId === id) state.selectedBallId = state.balls[0].id;
+  refreshAllMatrices();
   saveState();
   closeBallModal();
   renderAll();
@@ -710,12 +825,132 @@ function deletePattern() {
   if (!confirm(`Delete "${pat ? pat.name : "this pattern"}"?`)) return;
   state.patterns = state.patterns.filter(p => p.id !== id);
   delete state.recs[id];
+  delete state.matrices[id];
+  delete state.lastSyncedAt[id];
+  delete state.shotEvents[id];
+  delete state.notes[id];
   delete state.feedback[id];
   if (state.activePatternId === id) state.activePatternId = state.patterns[0].id;
   saveState();
   closePatternModal();
   renderAll();
   showToast("Pattern deleted");
+}
+
+// LIVE BALL-WEIGHTED PRO TIP ENGINE
+function buildLiveProTip(ball, recRow, patId, condId) {
+  const cell = state.matrices?.[patId]?.[ball.id]?.[condId] || null;
+  const baseTip = (cell && cell.tip) || recRow[6] || "Keep tempo smooth through the release.";
+
+  const sinceTs = (state.lastSyncedAt && state.lastSyncedAt[patId]) || 0;
+  const allEvents = (state.shotEvents && state.shotEvents[patId]) || [];
+  const postSyncEvents = allEvents.filter(e => e.ballId === ball.id && e.condition === condId && e.ts >= sinceTs);
+  const ballEvents = postSyncEvents.length
+    ? postSyncEvents
+    : allEvents.filter(e => e.ballId === ball.id && e.condition === condId);
+
+  const lastEvent = ballEvents[ballEvents.length - 1];
+  const patNotes = (state.notes && state.notes[patId]) || [];
+  const lastNote = [...patNotes].reverse().find(n => n.ballId === ball.id && n.condition === condId);
+
+  if (!lastEvent) {
+    const noteSuffix = lastNote ? ` Note: "${lastNote.text}"` : "";
+    return { label: "Pro Tip", text: `${baseTip}${noteSuffix}`, badge: "" };
+  }
+
+  if (!lastEvent.symptomId || lastEvent.symptomId === "strike") {
+    return {
+      label: "Pro Tip • Pure",
+      text: `Stay on this line. ${baseTip}`,
+      badge: "On Track"
+    };
+  }
+
+  const prof = state.profile;
+  const isLH = prof.hand === "LH";
+  const sign = isLH ? -1 : 1;
+  const revBoost = (prof.rev >= 400 || prof.style === "Two-Handed" || prof.style === "Cranker") ? 1 : 0;
+  const profile = classifyBallProfile(ball);
+
+  let dFeet = 0;
+  let dTarget = 0;
+  let swapDir = null;
+  const notes = [];
+
+  if (lastEvent.symptomId === "flat10") {
+    dFeet = -(2 + revBoost);
+    dTarget = -1;
+    swapDir = "down";
+    if (profile.coverType === "pearl") {
+      dFeet -= 1;
+      notes.push("pearl stores energy—don't under-move");
+    } else if (profile.coverType === "urethane") {
+      dFeet += 1;
+      dTarget = 0;
+      notes.push("urethane reads early—keep move compact");
+    }
+  } else if (lastEvent.symptomId === "high") {
+    dFeet = -(3 + revBoost);
+    dTarget = -2;
+    swapDir = "down";
+    if (profile.coverType === "solid" || profile.isEarlyPin) {
+      notes.push("early-reading setup—ball down beats chasing left");
+    }
+  } else if (lastEvent.symptomId === "ring10") {
+    dFeet = +(1 + revBoost);
+    dTarget = 0;
+    notes.push(profile.isAsym ? (isLH ? "set ~6:30" : "set ~5:30") : "smooth rotation");
+  } else if (lastEvent.symptomId === "light") {
+    dFeet = condId === "carrydown" ? 0 : +(2 + revBoost);
+    dTarget = condId === "carrydown" ? 0 : +1;
+    swapDir = "up";
+    if (profile.coverType === "pearl") notes.push("pearl may be over-skidding—check surface/ball up");
+  } else if (lastEvent.symptomId === "split") {
+    dFeet = -(2 + revBoost);
+    dTarget = 0;
+    swapDir = "up";
+    notes.push(profile.isAsym ? "soften axis rotation" : "keep target to flatten entry");
+  }
+
+  if (condId === "carrydown" && lastEvent.symptomId !== "ring10") {
+    dFeet = Math.round(dFeet * 0.5);
+    dTarget = 0;
+    notes.push("drop ~0.5 mph in carrydown");
+  }
+
+  const feet0 = cell ? cell.feet : parseBoardNum(recRow[1], 20);
+  const target0 = cell ? cell.target : parseBoardNum(recRow[2], 10);
+  const nextFeet = feet0 + dFeet * sign;
+  const nextTarget = target0 + dTarget * sign;
+  const dirWord = (d) => (d === 0 ? "hold" : (d < 0 ? `${Math.abs(d)} in` : `${d} out`));
+
+  const repeatCount = ballEvents.filter(e => e.symptomId === lastEvent.symptomId).length;
+  const matrixBailout = cell && cell.bailoutBallId ? state.balls.find(b => b.id === cell.bailoutBallId) : null;
+  const swapBall = (swapDir ? pickSwapBall(ball, swapDir, state.balls) : null) || matrixBailout;
+
+  let text = `Move feet ${dirWord(dFeet)} → ${formatBoard(nextFeet, isLH)}, target ${dirWord(dTarget)} → ${formatBoard(nextTarget, isLH)}.`;
+  if (notes.length) text += ` (${notes.join("; ")})`;
+
+  if (repeatCount >= 2 && swapBall) {
+    text += repeatCount >= 3
+      ? ` Switch balls now → ${swapBall.name} (${swapBall.weight}).`
+      : ` Repeat miss (${repeatCount}x) — consider ${swapBall.name} (${swapBall.weight}).`;
+  }
+  if (lastNote) {
+    text += ` Last note: "${lastNote.text}".`;
+  }
+  if (profile.meta.layoutStatus === "layout_unknown") {
+    text += " [Layout unknown: approximate shift.]";
+  }
+  if (profile.meta.flags.includes("diff_exceeds_usbc_max")) {
+    text += " [Flagged diff >0.060: verify specs.]";
+  }
+
+  return {
+    label: `Live Calc • ${lastEvent.label} (${profile.coverType}${profile.isAsym ? "/asym" : "/sym"})`,
+    text: text.trim(),
+    badge: repeatCount >= 3 ? "Switch Ball" : repeatCount === 2 ? "Swap Watch" : `${repeatCount}x`
+  };
 }
 
 // STRATEGY
@@ -779,6 +1014,7 @@ function renderStrategy() {
       if (!ball) return;
       const safeId = escapeHtml(ball.id);
       const rankLabel = state.balls.length === 1 ? `Line Option #${idx + 1}` : `#${idx + 1} Recommended Ball`;
+      const tipInfo = buildLiveProTip(ball, r, activePat.id, state.activeCondition);
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `
@@ -799,9 +1035,18 @@ function renderStrategy() {
           <li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li>
           <li><strong>Hand Set Position</strong><span>${escapeHtml(r[5] || "6:00")}</span></li>
         </ul>
-        <div class="pro-tip-box"><strong>Pro Tip:</strong> ${escapeHtml(r[6] || "Keep tempo smooth through the release.")}</div>
-        <div style="margin-top:10px;">
-          <span class="section-label">Log Shot Reaction (Updates Troubleshooter &amp; Next Sync)</span>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <input
+            id="freeformFeedbackInput-${safeId}"
+            type="text"
+            placeholder="Lane/shot note for ${escapeHtml(ball.name)}..."
+            onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeId}', this);}"
+            style="flex:1;"
+          />
+          <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeId}', this.previousElementSibling)">Save Note</button>
+        </div>
+        <div style="margin-top:8px;">
+          <span class="section-label">Log Shot Reaction (Updates Pro Tip &amp; Next Sync)</span>
           <div class="pill-row" style="margin-bottom:0;">
             <button type="button" class="pill" onclick="logShotReaction('${safeId}','Strike / Pure','')">Strike</button>
             <button type="button" class="pill" onclick="logShotReaction('${safeId}','Flat 10','flat10')">Flat 10</button>
@@ -809,6 +1054,13 @@ function renderStrategy() {
             <button type="button" class="pill" onclick="logShotReaction('${safeId}','Brooklyn / High','high')">High / Early</button>
             <button type="button" class="pill" onclick="logShotReaction('${safeId}','Light / Washout','light')">Light / Skid</button>
           </div>
+        </div>
+        <div class="pro-tip-box" style="margin-top:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+            <strong>${escapeHtml(tipInfo.label)}:</strong>
+            ${tipInfo.badge ? `<span class="badge">${escapeHtml(tipInfo.badge)}</span>` : ""}
+          </div>
+          <div>${escapeHtml(tipInfo.text)}</div>
         </div>
       `;
       cardsEl.appendChild(card);
@@ -818,17 +1070,69 @@ function renderStrategy() {
   renderTroubleshooter();
 }
 
+function addFreeformFeedback(ballId, inputEl) {
+  const activePat = state.patterns.find(p => p.id === state.activePatternId);
+  const input = inputEl || document.getElementById(`freeformFeedbackInput-${ballId}`);
+  if (!activePat || !input) return;
+
+  const text = input.value.trim();
+  if (!text) return showToast("Type a lane or shot note first");
+
+  const patId = activePat.id;
+  const condId = state.activeCondition || "fresh";
+  const ball = state.balls.find(b => b.id === ballId) || state.balls[0];
+
+  if (!state.notes[patId]) state.notes[patId] = [];
+  state.notes[patId].push({
+    ballId: ball ? ball.id : null,
+    condition: condId,
+    text,
+    ts: Date.now()
+  });
+  if (state.notes[patId].length > 20) {
+    state.notes[patId] = state.notes[patId].slice(-20);
+  }
+
+  if (!state.feedback[patId]) state.feedback[patId] = [];
+  const ballPrefix = ball ? `${ball.name} ` : "";
+  state.feedback[patId].push(`${ballPrefix}(${condId}) Note: ${text}`);
+  if (state.feedback[patId].length > 15) {
+    state.feedback[patId] = state.feedback[patId].slice(-15);
+  }
+
+  input.value = "";
+  saveState();
+  renderStrategy();
+  showToast("Note saved for next sync");
+}
+
 function logShotReaction(ballId, label, troubleId) {
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
   const ball = state.balls.find(b => b.id === ballId);
   if (!activePat || !ball) return;
-  if (!state.feedback[activePat.id]) state.feedback[activePat.id] = [];
-  const condObj = CONDITIONS.find(c => c.id === state.activeCondition);
-  const entry = `${ball.name} (${condObj ? condObj.id : "game"}): ${label}`;
-  state.feedback[activePat.id].push(entry);
-  if (state.feedback[activePat.id].length > 10) {
-    state.feedback[activePat.id] = state.feedback[activePat.id].slice(-10);
+
+  const patId = activePat.id;
+  const condId = state.activeCondition || "fresh";
+
+  if (!state.feedback[patId]) state.feedback[patId] = [];
+  state.feedback[patId].push(`${ball.name} (${condId}): ${label}`);
+  if (state.feedback[patId].length > 15) {
+    state.feedback[patId] = state.feedback[patId].slice(-15);
   }
+
+  if (!state.shotEvents[patId]) state.shotEvents[patId] = [];
+  state.shotEvents[patId].push({
+    ballId,
+    condition: condId,
+    symptomId: troubleId || "strike",
+    label,
+    ts: Date.now()
+  });
+  if (state.shotEvents[patId].length > 40) {
+    state.shotEvents[patId] = state.shotEvents[patId].slice(-40);
+  }
+
+  state.activeTroubleBallId = ballId;
   saveState();
   renderStrategy();
   if (troubleId) selectTrouble(troubleId);
@@ -839,6 +1143,8 @@ function clearPatternFeedback() {
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
   if (!activePat) return;
   delete state.feedback[activePat.id];
+  delete state.shotEvents[activePat.id];
+  delete state.notes[activePat.id];
   saveState();
   renderStrategy();
   showToast("Pattern feedback cleared");
@@ -1074,7 +1380,12 @@ function applyAIJson() {
   }
 
   if (targetPat && parsed.recs && typeof parsed.recs === "object") {
-    state.recs[targetPat.id] = parsed.recs;
+    state.recs[targetPat.id] = {
+      ...(state.recs[targetPat.id] || {}),
+      ...parsed.recs
+    };
+    state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
+    state.lastSyncedAt[targetPat.id] = Date.now();
     state.activePatternId = targetPat.id;
   }
 
