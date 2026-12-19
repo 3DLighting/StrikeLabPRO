@@ -1,8 +1,10 @@
-// StrikeLab Pro v7.7 - app.js (Card-Scoped Keys, Safer Spec String Parser & Strategy Theme Sync)
+// StrikeLab Pro v8.0 - app.js (Refactored Config, Migration, Engine & Render Layer)
+const SCHEMA_VERSION = 8;
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 
 const DEFAULT_STATE = {
+  schemaVersion: SCHEMA_VERSION,
   activeTab: "strategy",
   selectedBallId: "b1",
   selectedStrategySlotKey: null,
@@ -65,7 +67,22 @@ const CONDITIONS = [
   { id: "crankers", label: "Crankers Burning Line" }
 ];
 
-// HELPERS
+const SHOT_REACTIONS = [
+  { label: "Strike", logLabel: "Strike / Pure", symptomId: "" },
+  { label: "Flat 10", logLabel: "Flat 10", symptomId: "flat10" },
+  { label: "Ringing 10", logLabel: "Ringing 10", symptomId: "ring10" },
+  { label: "High / Early", logLabel: "Brooklyn / High", symptomId: "high" },
+  { label: "Light / Skid", logLabel: "Light / Washout", symptomId: "light" }
+];
+
+const SUPPORT_LINKS = {
+  paypalQr: "https://www.paypal.com/qrcodes/managed/7f08d56d-e76f-4ede-8eb9-c3da82ea68bb?utm_source=hawk_quick_link",
+  cashappUrl: "https://cash.app/$3DLighting"
+};
+
+// ============================================================================
+// PURE HELPERS, SPECS & PHYSICS ENGINE
+// ============================================================================
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -73,6 +90,18 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function isValidHex(hex) {
+  return /^#[0-9a-fA-F]{3,6}$/.test(String(hex || ""));
+}
+
+function hexToRgb(hex) {
+  const clean = (isValidHex(hex) ? hex : "#ea580c").replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean;
+  const num = parseInt(full, 16);
+  if (isNaN(num)) return { r: 234, g: 88, b: 12 };
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 
 function makeSlotKey(ballId, idx = 0) {
@@ -183,6 +212,12 @@ function pickSwapBall(currentBall, direction, balls) {
   return scored[0].ball;
 }
 
+function getDefaultFingerGrip(style) {
+  if (style === "Two-Handed") return "Index slight spread, pinky relaxed/tucked — smooth off-hand support";
+  if (style === "Stroker") return "Index slightly spread, pinky tucked — stay behind the ball";
+  return "Index spread, pinky tucked";
+}
+
 function buildPatternMatrix(patId, recsObj = {}) {
   const matrix = {};
   state.balls.forEach(ball => {
@@ -222,21 +257,202 @@ function refreshAllMatrices() {
   });
 }
 
-function getDefaultFingerGrip(style) {
-  if (style === "Two-Handed") {
-    return "Index slight spread, pinky relaxed/tucked — smooth off-hand support";
+function buildLiveProTip(ball, recRow, patId, condId, slotIdx = 0) {
+  const cell = state.matrices?.[patId]?.[ball.id]?.[condId] || null;
+  const baseTip = (cell && cell.tip) || recRow[6] || "Keep tempo smooth through the release.";
+  const slotKey = makeSlotKey(ball.id, slotIdx);
+
+  const sinceTs = (state.lastSyncedAt && state.lastSyncedAt[patId]) || 0;
+  const allEvents = (state.shotEvents && state.shotEvents[patId]) || [];
+  const matchesSlot = e => e.condition === condId && (e.slotKey === slotKey || (!e.slotKey && slotIdx === 0 && e.ballId === ball.id));
+
+  const postSyncEvents = allEvents.filter(e => matchesSlot(e) && e.ts >= sinceTs);
+  const ballEvents = postSyncEvents.length ? postSyncEvents : allEvents.filter(matchesSlot);
+
+  const lastEvent = ballEvents[ballEvents.length - 1];
+  const patNotes = (state.notes && state.notes[patId]) || [];
+  const lastNote = [...patNotes].reverse().find(n => n.condition === condId && (n.slotKey === slotKey || (!n.slotKey && slotIdx === 0 && n.ballId === ball.id)));
+
+  if (!lastEvent) {
+    const noteSuffix = lastNote ? ` Note: "${lastNote.text}"` : "";
+    return { label: "Pro Tip", text: `${baseTip}${noteSuffix}`, badge: "" };
   }
-  if (style === "Stroker") {
-    return "Index slightly spread, pinky tucked — stay behind the ball";
+
+  if (!lastEvent.symptomId || lastEvent.symptomId === "strike") {
+    return { label: "Pro Tip • Pure", text: `Stay on this line. ${baseTip}`, badge: "On Track" };
   }
-  return "Index spread, pinky tucked";
+
+  const prof = state.profile;
+  const isLH = prof.hand === "LH";
+  const sign = isLH ? -1 : 1;
+  const revBoost = (prof.rev >= 400 || prof.style === "Two-Handed" || prof.style === "Cranker") ? 1 : 0;
+  const profile = classifyBallProfile(ball);
+
+  let dFeet = 0;
+  let dTarget = 0;
+  let swapDir = null;
+  const notes = [];
+
+  if (lastEvent.symptomId === "flat10") {
+    dFeet = -(2 + revBoost);
+    dTarget = -1;
+    swapDir = "down";
+    if (profile.coverType === "pearl") {
+      dFeet -= 1;
+      notes.push("pearl stores energy—don't under-move");
+    } else if (profile.coverType === "urethane") {
+      dFeet += 1;
+      dTarget = 0;
+      notes.push("urethane reads early—keep move compact");
+    }
+  } else if (lastEvent.symptomId === "high") {
+    dFeet = -(3 + revBoost);
+    dTarget = -2;
+    swapDir = "down";
+    if (profile.coverType === "solid" || profile.isEarlyPin) {
+      notes.push("early-reading setup—ball down beats chasing left");
+    }
+  } else if (lastEvent.symptomId === "ring10") {
+    dFeet = +(1 + revBoost);
+    dTarget = 0;
+    notes.push(profile.isAsym ? (isLH ? "set ~6:30" : "set ~5:30") : "smooth rotation");
+  } else if (lastEvent.symptomId === "light") {
+    dFeet = condId === "carrydown" ? 0 : +(2 + revBoost);
+    dTarget = condId === "carrydown" ? 0 : +1;
+    swapDir = "up";
+    if (profile.coverType === "pearl") notes.push("pearl may be over-skidding—check surface/ball up");
+  } else if (lastEvent.symptomId === "split") {
+    dFeet = -(2 + revBoost);
+    dTarget = 0;
+    swapDir = "up";
+    notes.push(profile.isAsym ? "soften axis rotation" : "keep target to flatten entry");
+  }
+
+  if (condId === "carrydown" && lastEvent.symptomId !== "ring10") {
+    dFeet = Math.round(dFeet * 0.5);
+    dTarget = 0;
+    notes.push("drop ~0.5 mph in carrydown");
+  }
+
+  const feet0 = cell ? cell.feet : parseBoardNum(recRow[1], 20);
+  const target0 = cell ? cell.target : parseBoardNum(recRow[2], 10);
+  const nextFeet = feet0 + dFeet * sign;
+  const nextTarget = target0 + dTarget * sign;
+  const dirWord = d => (d === 0 ? "hold" : (d < 0 ? `${Math.abs(d)} in` : `${d} out`));
+
+  const repeatCount = ballEvents.filter(e => e.symptomId === lastEvent.symptomId).length;
+  const matrixBailout = cell && cell.bailoutBallId ? state.balls.find(b => b.id === cell.bailoutBallId) : null;
+  const swapBall = (swapDir ? pickSwapBall(ball, swapDir, state.balls) : null) || matrixBailout;
+
+  let text = `Move feet ${dirWord(dFeet)} → ${formatBoard(nextFeet, isLH)}, target ${dirWord(dTarget)} → ${formatBoard(nextTarget, isLH)}.`;
+  if (notes.length) text += ` (${notes.join("; ")})`;
+
+  if (repeatCount >= 2 && swapBall) {
+    text += repeatCount >= 3
+      ? ` Switch balls now → ${swapBall.name} (${swapBall.weight}).`
+      : ` Repeat miss (${repeatCount}x) — consider ${swapBall.name} (${swapBall.weight}).`;
+  }
+  if (lastNote) text += ` Last note: "${lastNote.text}".`;
+  if (profile.meta.layoutStatus === "layout_unknown") text += " [Layout unknown: approximate shift.]";
+  if (profile.meta.flags.includes("diff_exceeds_usbc_max")) text += " [Flagged diff >0.060: verify specs.]";
+
+  return {
+    label: `Live Calc • ${lastEvent.label} (${profile.coverType}${profile.isAsym ? "/asym" : "/sym"})`,
+    text: text.trim(),
+    badge: repeatCount >= 3 ? "Switch Ball" : repeatCount === 2 ? "Swap Watch" : `${repeatCount}x`
+  };
+}
+
+function sliceRootJSON(raw) {
+  let s = String(raw || "").trim();
+  s = s.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  const start = s.indexOf("{");
+  if (start === -1) return "";
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let end = -1;
+  for (let i = start; i < s.length; i++) {
+    const ch = s[i];
+    if (esc) { esc = false; continue; }
+    if (ch === "\\") { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (!inStr) {
+      if (ch === "{") depth++;
+      else if (ch === "}") {
+        depth--;
+        if (depth === 0) { end = i; break; }
+      }
+    }
+  }
+  let sliced = end !== -1 ? s.slice(start, end + 1) : s.slice(start);
+  return sliced.replace(/,\s*([}\]])/g, "$1");
+}
+
+// ============================================================================
+// STORAGE & MIGRATION
+// ============================================================================
+function migrateState(rawObj) {
+  const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  const merged = {
+    ...base,
+    ...(rawObj || {}),
+    schemaVersion: SCHEMA_VERSION,
+    profile: { ...base.profile, ...((rawObj && rawObj.profile) || {}) },
+    balls: Array.isArray(rawObj?.balls) && rawObj.balls.length ? rawObj.balls : base.balls,
+    patterns: Array.isArray(rawObj?.patterns) && rawObj.patterns.length ? rawObj.patterns : base.patterns,
+    recs: rawObj?.recs && typeof rawObj.recs === "object" ? rawObj.recs : {},
+    matrices: rawObj?.matrices && typeof rawObj.matrices === "object" ? rawObj.matrices : {},
+    lastSyncedAt: rawObj?.lastSyncedAt && typeof rawObj.lastSyncedAt === "object" ? rawObj.lastSyncedAt : {},
+    shotEvents: rawObj?.shotEvents && typeof rawObj.shotEvents === "object" ? rawObj.shotEvents : {},
+    notes: rawObj?.notes && typeof rawObj.notes === "object" ? rawObj.notes : {},
+    feedback: rawObj?.feedback && typeof rawObj.feedback === "object" ? rawObj.feedback : {}
+  };
+
+  if (!merged.balls.some(b => b.id === merged.selectedBallId)) merged.selectedBallId = merged.balls[0].id;
+  if (!merged.patterns.some(p => p.id === merged.activePatternId)) merged.activePatternId = merged.patterns[0].id;
+  if (!CONDITIONS.some(c => c.id === merged.activeCondition)) merged.activeCondition = "fresh";
+  return merged;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    return migrateState(JSON.parse(raw));
+  } catch (e) {
+    return JSON.parse(JSON.stringify(DEFAULT_STATE));
+  }
+}
+
+let state = loadState();
+let modalBallColor = "#ea580c";
+let modalBallSwatches = ["#ea580c"];
+let modalBallColorLocked = false;
+let modalBallPin = "Pin Up";
+let modalLogoImg = "";
+let modalLayoutImg = "";
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, schemaVersion: SCHEMA_VERSION }));
+  } catch (e) {
+    showToast("Storage full — remove a large photo or export JSON");
+  }
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
 }
 
 function copyText(text, successMsg = "Copied to clipboard") {
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text)
-      .then(() => showToast(successMsg))
-      .catch(() => fallbackCopy(text, successMsg));
+    navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
   } else {
     fallbackCopy(text, successMsg);
   }
@@ -258,80 +474,23 @@ function fallbackCopy(text, successMsg) {
   ta.remove();
 }
 
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
-    const parsed = JSON.parse(raw);
-    const merged = {
-      ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
-      ...parsed,
-      profile: { ...DEFAULT_STATE.profile, ...(parsed.profile || {}) },
-      balls: Array.isArray(parsed.balls) && parsed.balls.length ? parsed.balls : JSON.parse(JSON.stringify(DEFAULT_STATE.balls)),
-      patterns: Array.isArray(parsed.patterns) && parsed.patterns.length ? parsed.patterns : JSON.parse(JSON.stringify(DEFAULT_STATE.patterns)),
-      recs: parsed.recs && typeof parsed.recs === "object" ? parsed.recs : {},
-      matrices: parsed.matrices && typeof parsed.matrices === "object" ? parsed.matrices : {},
-      lastSyncedAt: parsed.lastSyncedAt && typeof parsed.lastSyncedAt === "object" ? parsed.lastSyncedAt : {},
-      shotEvents: parsed.shotEvents && typeof parsed.shotEvents === "object" ? parsed.shotEvents : {},
-      notes: parsed.notes && typeof parsed.notes === "object" ? parsed.notes : {},
-      feedback: parsed.feedback && typeof parsed.feedback === "object" ? parsed.feedback : {}
-    };
-    if (!merged.balls.some(b => b.id === merged.selectedBallId)) {
-      merged.selectedBallId = merged.balls[0].id;
-    }
-    if (!merged.patterns.some(p => p.id === merged.activePatternId)) {
-      merged.activePatternId = merged.patterns[0].id;
-    }
-    if (!CONDITIONS.some(c => c.id === merged.activeCondition)) {
-      merged.activeCondition = "fresh";
-    }
-    return merged;
-  } catch (e) {
-    return JSON.parse(JSON.stringify(DEFAULT_STATE));
-  }
-}
-
-let state = loadState();
-let modalBallColor = "#ea580c";
-let modalBallSwatches = ["#ea580c"];
-let modalBallColorLocked = false;
-let modalBallPin = "Pin Up";
-let modalLogoImg = "";
-let modalLayoutImg = "";
-
-function saveState() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (e) {
-    showToast("Storage full — remove a large photo or export JSON");
-  }
-}
-
-function showToast(msg) {
-  const el = document.getElementById("toast");
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add("show");
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
-}
-
-function hexToRgb(hex) {
-  const clean = (hex || "#ea580c").replace("#", "");
-  const full = clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean;
-  const num = parseInt(full, 16);
-  if (isNaN(num)) return { r: 234, g: 88, b: 12 };
-  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+// ============================================================================
+// THEME & NAVIGATION
+// ============================================================================
+function setMetaThemeColor(color) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", color);
 }
 
 function applyTheme() {
   if (state.activeTab === "support") {
     document.body.classList.add("support-theme");
+    setMetaThemeColor("#059669");
     return;
   }
   document.body.classList.remove("support-theme");
   const activeBall = state.balls.find(b => b.id === state.selectedBallId) || state.balls[0];
-  const hex = /^#[0-9a-fA-F]{3,6}$/.test(activeBall?.color || "") ? activeBall.color : "#ea580c";
+  const hex = isValidHex(activeBall?.color) ? activeBall.color : "#ea580c";
   const { r, g, b } = hexToRgb(hex);
   const root = document.documentElement;
   root.style.setProperty("--primary", hex);
@@ -339,6 +498,7 @@ function applyTheme() {
   root.style.setProperty("--bg", `rgba(${r}, ${g}, ${b}, 0.08)`);
   root.style.setProperty("--soft", `rgba(${r}, ${g}, ${b}, 0.14)`);
   root.style.setProperty("--border", `rgba(${r}, ${g}, ${b}, 0.32)`);
+  setMetaThemeColor(hex);
 }
 
 function syncStrategyCardSelectionInDom() {
@@ -346,12 +506,12 @@ function syncStrategyCardSelectionInDom() {
   if (!cardsEl) return;
   cardsEl.querySelectorAll(".strategy-card").forEach(card => {
     const isSynced = card.dataset.slotKey === state.selectedStrategySlotKey;
+    const hex = isValidHex(card.dataset.ballColor) ? card.dataset.ballColor : "#ea580c";
+    const { r, g, b } = hexToRgb(hex);
     card.classList.toggle("synced", isSynced);
     card.setAttribute("aria-pressed", isSynced ? "true" : "false");
-    const hex = card.dataset.ballColor || "#ea580c";
-    const { r, g, b } = hexToRgb(hex);
-    card.style.borderColor = isSynced ? hex : "";
-    card.style.boxShadow = isSynced ? `0 8px 24px rgba(${r}, ${g}, ${b}, 0.22)` : "";
+    card.style.setProperty("--card-accent", hex);
+    card.style.setProperty("--card-glow", `rgba(${r}, ${g}, ${b}, 0.22)`);
   });
 }
 
@@ -375,7 +535,10 @@ function switchTab(tab) {
   const target = document.getElementById(`screen-${tab}`);
   if (target) target.classList.add("active");
   document.querySelectorAll(".nav-btn").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.tab === tab);
+    const isActive = btn.dataset.tab === tab;
+    btn.classList.toggle("active", isActive);
+    if (isActive) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
   renderAll();
 }
@@ -388,7 +551,9 @@ function renderHeader() {
   sub.textContent = `${namePart}${p.hand} ${p.style} • ${p.speed} mph • ${p.rev} RPM`;
 }
 
-// PROFILE & ISOLATED BYOK
+// ============================================================================
+// PROFILE, BYOK & BACKUP
+// ============================================================================
 function renderProfile() {
   const p = state.profile;
   const setVal = (id, v) => {
@@ -450,10 +615,10 @@ function clearByokKey() {
   showToast("API key removed");
 }
 
-// BACKUP / IMPORT / RESET
 function exportBackup() {
   const cleanExport = {
-    version: "7.7",
+    version: "8.0",
+    schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     profile: state.profile,
     balls: state.balls,
@@ -486,23 +651,10 @@ function handleImportFile(e) {
   reader.onload = () => {
     try {
       const data = JSON.parse(reader.result);
-      if (data.profile && typeof data.profile === "object") {
-        state.profile = { ...state.profile, ...data.profile };
+      if (!Array.isArray(data.balls) || !data.balls.length || !data.balls[0].id) {
+        throw new Error("Missing balls");
       }
-      if (Array.isArray(data.balls) && data.balls.length && data.balls[0].id) {
-        state.balls = data.balls;
-        state.selectedBallId = state.balls[0].id;
-      }
-      if (Array.isArray(data.patterns) && data.patterns.length && data.patterns[0].id) {
-        state.patterns = data.patterns;
-        state.activePatternId = state.patterns[0].id;
-      }
-      state.selectedStrategySlotKey = null;
-      if (data.recs && typeof data.recs === "object") state.recs = data.recs;
-      if (data.lastSyncedAt && typeof data.lastSyncedAt === "object") state.lastSyncedAt = data.lastSyncedAt;
-      if (data.shotEvents && typeof data.shotEvents === "object") state.shotEvents = data.shotEvents;
-      if (data.notes && typeof data.notes === "object") state.notes = data.notes;
-      if (data.feedback && typeof data.feedback === "object") state.feedback = data.feedback;
+      state = migrateState({ ...state, ...data, selectedStrategySlotKey: null });
       refreshAllMatrices();
       saveState();
       renderAll();
@@ -523,7 +675,9 @@ function resetAppDefaults() {
   showToast("Reset to starter defaults");
 }
 
-// ARSENAL & PATTERNS
+// ============================================================================
+// ARSENAL, PATTERNS & MODALS
+// ============================================================================
 function renderArsenal() {
   const list = document.getElementById("arsenalList");
   if (list) {
@@ -531,13 +685,13 @@ function renderArsenal() {
       const sel = b.id === state.selectedBallId ? "selected" : "";
       const safeName = escapeHtml(b.name);
       const safeId = escapeHtml(b.id);
-      const safeColor = /^#[0-9a-fA-F]{3,6}$/.test(b.color || "") ? b.color : "#ea580c";
+      const safeColor = isValidHex(b.color) ? b.color : "#ea580c";
       const thumb = b.logoImg
         ? `<img src="${b.logoImg}" alt="${safeName}" />`
         : `<div class="ball-dot" style="background:${safeColor}"></div>`;
       const meta = normalizeBallSpecs(b);
       const warnBadge = meta.flags.includes("diff_exceeds_usbc_max")
-        ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;">⚠ Check Diff (&gt;0.060)</span>`
+        ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;">Check Diff (&gt;0.060)</span>`
         : "";
       const layoutBadge = meta.layoutStatus === "layout_unknown"
         ? `<span class="badge" style="opacity:0.75;">Layout unknown</span>`
@@ -589,7 +743,6 @@ function selectBall(id) {
   renderArsenal();
 }
 
-// BALL MODAL
 function openBallModal(ballId) {
   const modal = document.getElementById("ballModal");
   const delBtn = document.getElementById("deleteBallBtn");
@@ -633,10 +786,7 @@ function closeBallModal() {
 function renderBallModalControls() {
   const swRow = document.getElementById("ballSwatchRow");
   const syncedColors = Array.from(new Set(
-    (Array.isArray(modalBallSwatches) && modalBallSwatches.length
-      ? modalBallSwatches
-      : [modalBallColor]
-    ).filter(Boolean)
+    (Array.isArray(modalBallSwatches) && modalBallSwatches.length ? modalBallSwatches : [modalBallColor]).filter(Boolean)
   ));
 
   swRow.innerHTML = syncedColors.map(hex => `
@@ -675,8 +825,7 @@ function pickBallPin(pin) {
 }
 
 function triggerBallPhoto(slot, mode) {
-  const id = `${slot}${mode === "cam" ? "Cam" : "File"}Input`;
-  const input = document.getElementById(id);
+  const input = document.getElementById(`${slot}${mode === "cam" ? "Cam" : "File"}Input`);
   if (input) input.click();
 }
 
@@ -720,12 +869,10 @@ function copyVisionLayoutPrompt() {
 function saveBall() {
   const id = document.getElementById("editBallId").value;
   const name = document.getElementById("ballNameInput").value.trim();
-  if (!name) {
-    showToast("Enter a ball name");
-    return;
-  }
+  if (!name) return showToast("Enter a ball name");
   const weight = document.getElementById("ballWeightInput").value;
   const layout = document.getElementById("ballLayoutInput").value.trim();
+
   if (id) {
     const idx = state.balls.findIndex(b => b.id === id);
     if (idx !== -1) {
@@ -770,10 +917,7 @@ function saveBall() {
 function deleteBall() {
   const id = document.getElementById("editBallId").value;
   if (!id) return;
-  if (state.balls.length <= 1) {
-    showToast("Keep at least 1 ball in your arsenal");
-    return;
-  }
+  if (state.balls.length <= 1) return showToast("Keep at least 1 ball in your arsenal");
   const ball = state.balls.find(b => b.id === id);
   if (!confirm(`Delete "${ball ? ball.name : "this ball"}"?`)) return;
   state.balls = state.balls.filter(b => b.id !== id);
@@ -788,7 +932,6 @@ function deleteBall() {
   showToast("Ball deleted");
 }
 
-// PATTERN MODAL
 function openPatternModal(patId) {
   const modal = document.getElementById("patternModal");
   const delBtn = document.getElementById("deletePatternBtn");
@@ -817,10 +960,7 @@ function closePatternModal() {
 function savePattern() {
   const id = document.getElementById("editPatternId").value;
   const name = document.getElementById("patternNameInput").value.trim();
-  if (!name) {
-    showToast("Enter a center or pattern name");
-    return;
-  }
+  if (!name) return showToast("Enter a center or pattern name");
   const specs = document.getElementById("patternSpecsInput").value.trim();
   if (id) {
     const idx = state.patterns.findIndex(p => p.id === id);
@@ -839,19 +979,11 @@ function savePattern() {
 function deletePattern() {
   const id = document.getElementById("editPatternId").value;
   if (!id) return;
-  if (state.patterns.length <= 1) {
-    showToast("Keep at least 1 oil pattern");
-    return;
-  }
+  if (state.patterns.length <= 1) return showToast("Keep at least 1 oil pattern");
   const pat = state.patterns.find(p => p.id === id);
   if (!confirm(`Delete "${pat ? pat.name : "this pattern"}"?`)) return;
   state.patterns = state.patterns.filter(p => p.id !== id);
-  delete state.recs[id];
-  delete state.matrices[id];
-  delete state.lastSyncedAt[id];
-  delete state.shotEvents[id];
-  delete state.notes[id];
-  delete state.feedback[id];
+  ["recs", "matrices", "lastSyncedAt", "shotEvents", "notes", "feedback"].forEach(k => delete state[k][id]);
   if (state.activePatternId === id) state.activePatternId = state.patterns[0].id;
   saveState();
   closePatternModal();
@@ -859,126 +991,9 @@ function deletePattern() {
   showToast("Pattern deleted");
 }
 
-// LIVE BALL-WEIGHTED PRO TIP ENGINE
-function buildLiveProTip(ball, recRow, patId, condId, slotIdx = 0) {
-  const cell = state.matrices?.[patId]?.[ball.id]?.[condId] || null;
-  const baseTip = (cell && cell.tip) || recRow[6] || "Keep tempo smooth through the release.";
-  const slotKey = makeSlotKey(ball.id, slotIdx);
-
-  const sinceTs = (state.lastSyncedAt && state.lastSyncedAt[patId]) || 0;
-  const allEvents = (state.shotEvents && state.shotEvents[patId]) || [];
-  const matchesSlot = e => e.condition === condId && (e.slotKey === slotKey || (!e.slotKey && slotIdx === 0 && e.ballId === ball.id));
-
-  const postSyncEvents = allEvents.filter(e => matchesSlot(e) && e.ts >= sinceTs);
-  const ballEvents = postSyncEvents.length
-    ? postSyncEvents
-    : allEvents.filter(matchesSlot);
-
-  const lastEvent = ballEvents[ballEvents.length - 1];
-  const patNotes = (state.notes && state.notes[patId]) || [];
-  const lastNote = [...patNotes].reverse().find(n => n.condition === condId && (n.slotKey === slotKey || (!n.slotKey && slotIdx === 0 && n.ballId === ball.id)));
-
-  if (!lastEvent) {
-    const noteSuffix = lastNote ? ` Note: "${lastNote.text}"` : "";
-    return { label: "Pro Tip", text: `${baseTip}${noteSuffix}`, badge: "" };
-  }
-
-  if (!lastEvent.symptomId || lastEvent.symptomId === "strike") {
-    return {
-      label: "Pro Tip • Pure",
-      text: `Stay on this line. ${baseTip}`,
-      badge: "On Track"
-    };
-  }
-
-  const prof = state.profile;
-  const isLH = prof.hand === "LH";
-  const sign = isLH ? -1 : 1;
-  const revBoost = (prof.rev >= 400 || prof.style === "Two-Handed" || prof.style === "Cranker") ? 1 : 0;
-  const profile = classifyBallProfile(ball);
-
-  let dFeet = 0;
-  let dTarget = 0;
-  let swapDir = null;
-  const notes = [];
-
-  if (lastEvent.symptomId === "flat10") {
-    dFeet = -(2 + revBoost);
-    dTarget = -1;
-    swapDir = "down";
-    if (profile.coverType === "pearl") {
-      dFeet -= 1;
-      notes.push("pearl stores energy—don't under-move");
-    } else if (profile.coverType === "urethane") {
-      dFeet += 1;
-      dTarget = 0;
-      notes.push("urethane reads early—keep move compact");
-    }
-  } else if (lastEvent.symptomId === "high") {
-    dFeet = -(3 + revBoost);
-    dTarget = -2;
-    swapDir = "down";
-    if (profile.coverType === "solid" || profile.isEarlyPin) {
-      notes.push("early-reading setup—ball down beats chasing left");
-    }
-  } else if (lastEvent.symptomId === "ring10") {
-    dFeet = +(1 + revBoost);
-    dTarget = 0;
-    notes.push(profile.isAsym ? (isLH ? "set ~6:30" : "set ~5:30") : "smooth rotation");
-  } else if (lastEvent.symptomId === "light") {
-    dFeet = condId === "carrydown" ? 0 : +(2 + revBoost);
-    dTarget = condId === "carrydown" ? 0 : +1;
-    swapDir = "up";
-    if (profile.coverType === "pearl") notes.push("pearl may be over-skidding—check surface/ball up");
-  } else if (lastEvent.symptomId === "split") {
-    dFeet = -(2 + revBoost);
-    dTarget = 0;
-    swapDir = "up";
-    notes.push(profile.isAsym ? "soften axis rotation" : "keep target to flatten entry");
-  }
-
-  if (condId === "carrydown" && lastEvent.symptomId !== "ring10") {
-    dFeet = Math.round(dFeet * 0.5);
-    dTarget = 0;
-    notes.push("drop ~0.5 mph in carrydown");
-  }
-
-  const feet0 = cell ? cell.feet : parseBoardNum(recRow[1], 20);
-  const target0 = cell ? cell.target : parseBoardNum(recRow[2], 10);
-  const nextFeet = feet0 + dFeet * sign;
-  const nextTarget = target0 + dTarget * sign;
-  const dirWord = (d) => (d === 0 ? "hold" : (d < 0 ? `${Math.abs(d)} in` : `${d} out`));
-
-  const repeatCount = ballEvents.filter(e => e.symptomId === lastEvent.symptomId).length;
-  const matrixBailout = cell && cell.bailoutBallId ? state.balls.find(b => b.id === cell.bailoutBallId) : null;
-  const swapBall = (swapDir ? pickSwapBall(ball, swapDir, state.balls) : null) || matrixBailout;
-
-  let text = `Move feet ${dirWord(dFeet)} → ${formatBoard(nextFeet, isLH)}, target ${dirWord(dTarget)} → ${formatBoard(nextTarget, isLH)}.`;
-  if (notes.length) text += ` (${notes.join("; ")})`;
-
-  if (repeatCount >= 2 && swapBall) {
-    text += repeatCount >= 3
-      ? ` Switch balls now → ${swapBall.name} (${swapBall.weight}).`
-      : ` Repeat miss (${repeatCount}x) — consider ${swapBall.name} (${swapBall.weight}).`;
-  }
-  if (lastNote) {
-    text += ` Last note: "${lastNote.text}".`;
-  }
-  if (profile.meta.layoutStatus === "layout_unknown") {
-    text += " [Layout unknown: approximate shift.]";
-  }
-  if (profile.meta.flags.includes("diff_exceeds_usbc_max")) {
-    text += " [Flagged diff >0.060: verify specs.]";
-  }
-
-  return {
-    label: `Live Calc • ${lastEvent.label} (${profile.coverType}${profile.isAsym ? "/asym" : "/sym"})`,
-    text: text.trim(),
-    badge: repeatCount >= 3 ? "Switch Ball" : repeatCount === 2 ? "Swap Watch" : `${repeatCount}x`
-  };
-}
-
-// STRATEGY
+// ============================================================================
+// STRATEGY RENDER & FEEDBACK
+// ============================================================================
 function renderStrategy() {
   const patPills = document.getElementById("strategyPatternPills");
   if (!patPills) return;
@@ -1035,92 +1050,92 @@ function renderStrategy() {
 
   if (!rows.length) {
     cardsEl.innerHTML = `<div class="card"><h3 class="card-title" style="font-size:18px;">No Synced Plan for ${escapeHtml(activePat ? activePat.name : "Pattern")} Yet</h3><p class="card-sub">Open AI Sync to generate tailored board lines, hand positions, and ball rankings for this pattern.</p><button type="button" class="btn btn-primary" onclick="switchTab('sync')">Go to AI Sync</button></div>`;
-  } else {
-    const defaultSlotKey = makeSlotKey((state.balls.find(b => b.id === rows[0][0]) || state.balls[0] || { id: "b1" }).id, 0);
-    const activeSlotKey = state.selectedStrategySlotKey || defaultSlotKey;
-
-    rows.forEach((r, idx) => {
-      const ball = state.balls.find(b => b.id === r[0]) || state.balls[0];
-      if (!ball) return;
-      const slotKey = makeSlotKey(ball.id, idx);
-      const safeSlotKey = escapeHtml(slotKey);
-      const accentHex = /^#[0-9a-fA-F]{3,6}$/.test(ball.color || "") ? ball.color : "#ea580c";
-      const { r: cr, g: cg, b: cb } = hexToRgb(accentHex);
-      const isSelectedCard = slotKey === activeSlotKey;
-      const rankLabel = state.balls.length === 1 ? `Line Option #${idx + 1}` : `#${idx + 1} Recommended Ball`;
-      const tipInfo = buildLiveProTip(ball, r, activePat.id, state.activeCondition, idx);
-      const card = document.createElement("div");
-      card.className = `card strategy-card${isSelectedCard ? " synced" : ""}`;
-      card.dataset.slotKey = slotKey;
-      card.dataset.ballColor = accentHex;
-      card.setAttribute("role", "button");
-      card.setAttribute("tabindex", "0");
-      card.setAttribute("aria-pressed", isSelectedCard ? "true" : "false");
-      if (isSelectedCard) {
-        card.style.borderColor = accentHex;
-        card.style.boxShadow = `0 8px 24px rgba(${cr}, ${cg}, ${cb}, 0.22)`;
-      }
-      card.onclick = (e) => {
-        if (e.target.closest("input, button, textarea, select, label")) return;
-        selectStrategyCard(slotKey, ball.id);
-      };
-      card.onkeydown = (e) => {
-        if (e.target !== card) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          selectStrategyCard(slotKey, ball.id);
-        }
-      };
-      card.innerHTML = `
-        <span class="rank-badge">${rankLabel}</span>
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-          <div class="ball-thumb" style="width:44px;height:44px;">
-            ${ball.logoImg ? `<img src="${ball.logoImg}" alt="${escapeHtml(ball.name)}" />` : `<div class="ball-dot" style="background:${escapeHtml(accentHex)};"></div>`}
-          </div>
-          <div>
-            <div class="ball-name">${escapeHtml(ball.name)}</div>
-            <div style="font-size:13px;color:var(--muted);">${escapeHtml(ball.weight)}</div>
-          </div>
-        </div>
-        <ul class="setup-list">
-          <li><strong>Feet Alignment</strong><span>${escapeHtml(r[1] || "20 Board")}</span></li>
-          <li><strong>Target / Arrows</strong><span>${escapeHtml(r[2] || "10 Board")}</span></li>
-          <li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || fallbackGrip)}</span></li>
-          <li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li>
-          <li><strong>Hand Set Position</strong><span>${escapeHtml(r[5] || "6:00")}</span></li>
-        </ul>
-        <div style="display:flex;gap:8px;margin-top:10px;">
-          <input
-            id="freeformFeedbackInput-${safeSlotKey}"
-            type="text"
-            placeholder="Lane/shot note for ${escapeHtml(ball.name)}..."
-            onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeSlotKey}', this);}"
-            style="flex:1;"
-          />
-          <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeSlotKey}', this.previousElementSibling)">Save Note</button>
-        </div>
-        <hr style="border:none;border-top:1px solid var(--border);margin:12px 0 10px;" />
-        <div>
-          <span class="section-label">Shot Troubleshooter &amp; Reaction Log</span>
-          <div class="pill-row" style="margin-bottom:0;">
-            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Strike / Pure','')">Strike</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Flat 10','flat10')">Flat 10</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Ringing 10','ring10')">Ringing 10</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Brooklyn / High','high')">High / Early</button>
-            <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','Light / Washout','light')">Light / Skid</button>
-          </div>
-        </div>
-        <div class="pro-tip-box" style="margin-top:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-            <strong>${escapeHtml(tipInfo.label)}:</strong>
-            ${tipInfo.badge ? `<span class="badge">${escapeHtml(tipInfo.badge)}</span>` : ""}
-          </div>
-          <div>${escapeHtml(tipInfo.text)}</div>
-        </div>
-      `;
-      cardsEl.appendChild(card);
-    });
+    return;
   }
+
+  const defaultSlotKey = makeSlotKey((state.balls.find(b => b.id === rows[0][0]) || state.balls[0] || { id: "b1" }).id, 0);
+  const activeSlotKey = state.selectedStrategySlotKey || defaultSlotKey;
+
+  rows.forEach((r, idx) => {
+    const ball = state.balls.find(b => b.id === r[0]) || state.balls[0];
+    if (!ball) return;
+    const slotKey = makeSlotKey(ball.id, idx);
+    const safeSlotKey = escapeHtml(slotKey);
+    const accentHex = isValidHex(ball.color) ? ball.color : "#ea580c";
+    const { r: cr, g: cg, b: cb } = hexToRgb(accentHex);
+    const isSelectedCard = slotKey === activeSlotKey;
+    const rankLabel = state.balls.length === 1 ? `Line Option #${idx + 1}` : `#${idx + 1} Recommended Ball`;
+    const tipInfo = buildLiveProTip(ball, r, activePat.id, state.activeCondition, idx);
+
+    const reactionButtonsHtml = SHOT_REACTIONS.map(rx => `
+      <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','${escapeHtml(rx.logLabel)}','${rx.symptomId}')">${escapeHtml(rx.label)}</button>
+    `).join("");
+
+    const card = document.createElement("div");
+    card.className = `card strategy-card${isSelectedCard ? " synced" : ""}`;
+    card.dataset.slotKey = slotKey;
+    card.dataset.ballColor = accentHex;
+    card.setAttribute("role", "button");
+    card.setAttribute("tabindex", "0");
+    card.setAttribute("aria-pressed", isSelectedCard ? "true" : "false");
+    card.style.setProperty("--card-accent", accentHex);
+    card.style.setProperty("--card-glow", `rgba(${cr}, ${cg}, ${cb}, 0.22)`);
+
+    card.onclick = e => {
+      if (e.target.closest("input, button, textarea, select, label")) return;
+      selectStrategyCard(slotKey, ball.id);
+    };
+    card.onkeydown = e => {
+      if (e.target !== card) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectStrategyCard(slotKey, ball.id);
+      }
+    };
+
+    card.innerHTML = `
+      <span class="rank-badge">${rankLabel}</span>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
+        <div class="ball-thumb" style="width:44px;height:44px;">
+          ${ball.logoImg ? `<img src="${ball.logoImg}" alt="${escapeHtml(ball.name)}" />` : `<div class="ball-dot" style="background:${escapeHtml(accentHex)};"></div>`}
+        </div>
+        <div>
+          <div class="ball-name">${escapeHtml(ball.name)}</div>
+          <div style="font-size:13px;color:var(--muted);">${escapeHtml(ball.weight)}</div>
+        </div>
+      </div>
+      <ul class="setup-list">
+        <li><strong>Feet Alignment</strong><span>${escapeHtml(r[1] || "20 Board")}</span></li>
+        <li><strong>Target / Arrows</strong><span>${escapeHtml(r[2] || "10 Board")}</span></li>
+        <li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || fallbackGrip)}</span></li>
+        <li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li>
+        <li><strong>Hand Set Position</strong><span>${escapeHtml(r[5] || "6:00")}</span></li>
+      </ul>
+      <div class="note-row">
+        <input
+          id="freeformFeedbackInput-${safeSlotKey}"
+          class="note-input"
+          type="text"
+          placeholder="Lane/shot note for ${escapeHtml(ball.name)}..."
+          onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeSlotKey}', this);}"
+        />
+        <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeSlotKey}', this.previousElementSibling)">Save Note</button>
+      </div>
+      <hr class="card-divider" />
+      <div>
+        <span class="section-label">Shot Troubleshooter &amp; Reaction Log</span>
+        <div class="pill-row" style="margin-bottom:0;">${reactionButtonsHtml}</div>
+      </div>
+      <div class="pro-tip-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+          <strong>${escapeHtml(tipInfo.label)}:</strong>
+          ${tipInfo.badge ? `<span class="badge">${escapeHtml(tipInfo.badge)}</span>` : ""}
+        </div>
+        <div>${escapeHtml(tipInfo.text)}</div>
+      </div>
+    `;
+    cardsEl.appendChild(card);
+  });
 }
 
 function addFreeformFeedback(slotKey, inputEl) {
@@ -1136,24 +1151,16 @@ function addFreeformFeedback(slotKey, inputEl) {
   const condId = state.activeCondition || "fresh";
   const ball = state.balls.find(b => b.id === ballId) || state.balls[0];
 
-  if (!state.notes[patId]) state.notes[patId] = [];
-  state.notes[patId].push({
+  state.notes[patId] = [...(state.notes[patId] || []), {
     ballId: ball ? ball.id : null,
     slotKey: makeSlotKey(ball ? ball.id : ballId, slotIdx),
     condition: condId,
     text,
     ts: Date.now()
-  });
-  if (state.notes[patId].length > 20) {
-    state.notes[patId] = state.notes[patId].slice(-20);
-  }
+  }].slice(-20);
 
-  if (!state.feedback[patId]) state.feedback[patId] = [];
   const ballPrefix = ball ? `${ball.name} ` : "";
-  state.feedback[patId].push(`${ballPrefix}(${condId}) Note: ${text}`);
-  if (state.feedback[patId].length > 15) {
-    state.feedback[patId] = state.feedback[patId].slice(-15);
-  }
+  state.feedback[patId] = [...(state.feedback[patId] || []), `${ballPrefix}(${condId}) Note: ${text}`].slice(-15);
 
   input.value = "";
   saveState();
@@ -1170,24 +1177,15 @@ function logShotReaction(slotKey, label, troubleId) {
   const patId = activePat.id;
   const condId = state.activeCondition || "fresh";
 
-  if (!state.feedback[patId]) state.feedback[patId] = [];
-  state.feedback[patId].push(`${ball.name} (${condId}): ${label}`);
-  if (state.feedback[patId].length > 15) {
-    state.feedback[patId] = state.feedback[patId].slice(-15);
-  }
-
-  if (!state.shotEvents[patId]) state.shotEvents[patId] = [];
-  state.shotEvents[patId].push({
+  state.feedback[patId] = [...(state.feedback[patId] || []), `${ball.name} (${condId}): ${label}`].slice(-15);
+  state.shotEvents[patId] = [...(state.shotEvents[patId] || []), {
     ballId,
     slotKey: makeSlotKey(ballId, slotIdx),
     condition: condId,
     symptomId: troubleId || "strike",
     label,
     ts: Date.now()
-  });
-  if (state.shotEvents[patId].length > 40) {
-    state.shotEvents[patId] = state.shotEvents[patId].slice(-40);
-  }
+  }].slice(-40);
 
   state.activeTroubleBallId = ballId;
   saveState();
@@ -1206,7 +1204,9 @@ function clearPatternFeedback() {
   showToast("Pattern feedback cleared");
 }
 
-// Per-Oil-Pattern AI Sync
+// ============================================================================
+// AI SYNC & SUPPORT
+// ============================================================================
 function renderSync() {
   const sel = document.getElementById("syncPatternSelect");
   if (!sel) return;
@@ -1221,9 +1221,7 @@ function renderSync() {
 
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
   const badge = document.getElementById("syncStatusBadge");
-  if (badge) {
-    badge.textContent = activePat && state.recs[activePat.id] ? "Synced & Cached Offline" : "Needs Sync";
-  }
+  if (badge) badge.textContent = activePat && state.recs[activePat.id] ? "Synced & Cached Offline" : "Needs Sync";
 
   const byokKey = (localStorage.getItem(BYOK_KEY) || "").trim();
   const wrap = document.getElementById("byokSyncWrap");
@@ -1257,12 +1255,12 @@ function buildPatternSyncPrompt() {
     : "";
 
   const countRule = state.balls.length === 1
-    ? `Since the bowler has 1 ball, return 3 distinct line/angle options for that ball in each condition array.`
-    : `Rank up to Top 3 balls from the arsenal for each condition.`;
+    ? "Since the bowler has 1 ball, return 3 distinct line/angle options for that ball in each condition array."
+    : "Rank up to Top 3 balls from the arsenal for each condition.";
 
   const gripRule = prof.style === "Two-Handed"
-    ? `For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance (e.g. "Index slight spread, pinky tucked, steady off-hand support").`
-    : `For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").`;
+    ? 'For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance (e.g. "Index slight spread, pinky tucked, steady off-hand support").'
+    : 'For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").';
 
   return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
 
@@ -1294,9 +1292,7 @@ function copyAndOpenAI(provider) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(prompt).catch(() => {});
   }
-  const url = provider === "chatgpt"
-    ? "https://chatgpt.com/"
-    : "https://www.google.com/search?udm=50";
+  const url = provider === "chatgpt" ? "https://chatgpt.com/" : "https://www.google.com/search?udm=50";
   const a = document.createElement("a");
   a.href = url;
   a.target = "_blank";
@@ -1316,17 +1312,10 @@ async function runByokAutoSync() {
   try {
     const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": key
-      },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }]
-      })
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }] })
     });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
     if (!rawText) throw new Error("Empty response");
@@ -1338,33 +1327,6 @@ async function runByokAutoSync() {
     btn.disabled = false;
     btn.textContent = "Auto-Sync Selected Pattern Now";
   }
-}
-
-function sliceRootJSON(raw) {
-  let s = String(raw || "").trim();
-  s = s.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
-  const start = s.indexOf("{");
-  if (start === -1) return "";
-  let depth = 0;
-  let inStr = false;
-  let esc = false;
-  let end = -1;
-  for (let i = start; i < s.length; i++) {
-    const ch = s[i];
-    if (esc) { esc = false; continue; }
-    if (ch === "\\") { esc = true; continue; }
-    if (ch === '"') { inStr = !inStr; continue; }
-    if (!inStr) {
-      if (ch === "{") depth++;
-      else if (ch === "}") {
-        depth--;
-        if (depth === 0) { end = i; break; }
-      }
-    }
-  }
-  let sliced = end !== -1 ? s.slice(start, end + 1) : s.slice(start);
-  sliced = sliced.replace(/,\s*([}\]])/g, "$1");
-  return sliced;
 }
 
 function applyAIJson() {
@@ -1379,27 +1341,26 @@ function applyAIJson() {
     return showToast("Could not parse JSON — make sure full response was copied");
   }
 
+  let unverifiedSpecCount = 0;
+
   if (Array.isArray(parsed.balls)) {
     parsed.balls.forEach(ub => {
       const target = state.balls.find(b => b.id === ub.id) ||
         state.balls.find(b => b.name.toLowerCase() === String(ub.name || "").toLowerCase());
-      if (target) {
-        if (ub.name) target.name = ub.name;
-        if (ub.cover) target.cover = ub.cover;
-        if (typeof ub.specs === "string" && ub.specs.trim()) {
-          const incomingMeta = normalizeBallSpecs({ specs: ub.specs });
-          if (!incomingMeta.flags.includes("diff_exceeds_usbc_max")) {
-            target.specs = ub.specs.trim();
-          } else {
-            showToast(`Warning: AI returned unverified spec for ${target.name}`);
-          }
+      if (!target) return;
+      if (ub.name) target.name = ub.name;
+      if (ub.cover) target.cover = ub.cover;
+      if (typeof ub.specs === "string" && ub.specs.trim()) {
+        const incomingMeta = normalizeBallSpecs({ specs: ub.specs });
+        if (!incomingMeta.flags.includes("diff_exceeds_usbc_max")) {
+          target.specs = ub.specs.trim();
+        } else {
+          unverifiedSpecCount += 1;
         }
-        if (Array.isArray(ub.colors) && ub.colors.length) {
-          target.colors = ub.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
-          if (!target.colorLocked && target.colors[0]) {
-            target.color = target.colors[0];
-          }
-        }
+      }
+      if (Array.isArray(ub.colors) && ub.colors.length) {
+        target.colors = ub.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+        if (!target.colorLocked && target.colors[0]) target.color = target.colors[0];
       }
     });
   }
@@ -1412,10 +1373,7 @@ function applyAIJson() {
   }
 
   if (targetPat && parsed.recs && typeof parsed.recs === "object") {
-    state.recs[targetPat.id] = {
-      ...(state.recs[targetPat.id] || {}),
-      ...parsed.recs
-    };
+    state.recs[targetPat.id] = { ...(state.recs[targetPat.id] || {}), ...parsed.recs };
     state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
     state.lastSyncedAt[targetPat.id] = Date.now();
     state.activePatternId = targetPat.id;
@@ -1425,10 +1383,13 @@ function applyAIJson() {
   document.getElementById("aiJsonInput").value = "";
   saveState();
   switchTab("strategy");
-  showToast(`Synced & cached ${targetPat ? targetPat.name : "pattern"}!`);
+  showToast(
+    unverifiedSpecCount
+      ? `Synced ${targetPat?.name || "pattern"} (${unverifiedSpecCount} unverified spec skipped)`
+      : `Synced & cached ${targetPat ? targetPat.name : "pattern"}!`
+  );
 }
 
-// Support QR Codes & Share
 function toggleQrGrid() {
   const grid = document.getElementById("qrGridWrap");
   if (!grid) return;
@@ -1438,12 +1399,10 @@ function toggleQrGrid() {
     const ppEl = document.getElementById("paypalQrImg");
     const caEl = document.getElementById("cashappQrImg");
     if (ppEl && !ppEl.src) {
-      const ppUrl = encodeURIComponent("https://www.paypal.com/qrcodes/managed/7f08d56d-e76f-4ede-8eb9-c3da82ea68bb?utm_source=hawk_quick_link");
-      ppEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${ppUrl}`;
+      ppEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(SUPPORT_LINKS.paypalQr)}`;
     }
     if (caEl && !caEl.src) {
-      const caUrl = encodeURIComponent("https://cash.app/$3DLighting");
-      caEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${caUrl}`;
+      caEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(SUPPORT_LINKS.cashappUrl)}`;
     }
   }
 }
@@ -1454,11 +1413,8 @@ function shareApp() {
     text: "Check out StrikeLab Pro — free AI bowling arsenal & oil pattern line assistant!",
     url: window.location.href
   };
-  if (navigator.share) {
-    navigator.share(shareData).catch(() => {});
-  } else {
-    copyText(window.location.href, "App link copied to share!");
-  }
+  if (navigator.share) navigator.share(shareData).catch(() => {});
+  else copyText(window.location.href, "App link copied to share!");
 }
 
 function renderAll() {
