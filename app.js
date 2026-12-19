@@ -1,4 +1,4 @@
-// StrikeLab Pro v7.4 - app.js (Matrix-Backed, Ball-Weighted Live Calc & Notes)
+// StrikeLab Pro v7.5 - app.js (Matrix-Backed, Ball-Weighted Live Calc, Notes & Card Troubleshooter)
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 
@@ -437,7 +437,7 @@ function clearByokKey() {
 // BACKUP / IMPORT / RESET
 function exportBackup() {
   const cleanExport = {
-    version: "7.4",
+    version: "7.5",
     exportedAt: new Date().toISOString(),
     profile: state.profile,
     balls: state.balls,
@@ -1025,7 +1025,7 @@ function renderStrategy() {
           </div>
           <div>
             <div class="ball-name">${escapeHtml(ball.name)}</div>
-            <div style="font-size:13px;color:var(--muted);">${escapeHtml(ball.weight)} • ${escapeHtml(ball.pin || "Pin Up")}</div>
+            <div style="font-size:13px;color:var(--muted);">${escapeHtml(ball.weight)}</div>
           </div>
         </div>
         <ul class="setup-list">
@@ -1045,8 +1045,9 @@ function renderStrategy() {
           />
           <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeId}', this.previousElementSibling)">Save Note</button>
         </div>
-        <div style="margin-top:8px;">
-          <span class="section-label">Log Shot Reaction (Updates Pro Tip &amp; Next Sync)</span>
+        <hr style="border:none;border-top:1px solid var(--border);margin:12px 0 10px;" />
+        <div>
+          <span class="section-label">Shot Troubleshooter &amp; Reaction Log</span>
           <div class="pill-row" style="margin-bottom:0;">
             <button type="button" class="pill" onclick="logShotReaction('${safeId}','Strike / Pure','')">Strike</button>
             <button type="button" class="pill" onclick="logShotReaction('${safeId}','Flat 10','flat10')">Flat 10</button>
@@ -1066,8 +1067,6 @@ function renderStrategy() {
       cardsEl.appendChild(card);
     });
   }
-
-  renderTroubleshooter();
 }
 
 function addFreeformFeedback(ballId, inputEl) {
@@ -1135,7 +1134,6 @@ function logShotReaction(ballId, label, troubleId) {
   state.activeTroubleBallId = ballId;
   saveState();
   renderStrategy();
-  if (troubleId) selectTrouble(troubleId);
   showToast(`Logged: ${label}`);
 }
 
@@ -1148,31 +1146,6 @@ function clearPatternFeedback() {
   saveState();
   renderStrategy();
   showToast("Pattern feedback cleared");
-}
-
-function renderTroubleshooter() {
-  const wrap = document.getElementById("troublePills");
-  if (!wrap) return;
-  wrap.innerHTML = "";
-  TROUBLE_ITEMS.forEach(t => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pill";
-    btn.id = "tr-" + t.id;
-    btn.textContent = t.label;
-    btn.onclick = () => selectTrouble(t.id);
-    wrap.appendChild(btn);
-  });
-}
-
-function selectTrouble(id) {
-  const item = TROUBLE_ITEMS.find(t => t.id === id);
-  if (!item) return;
-  document.querySelectorAll("#troublePills .pill").forEach(el => el.classList.remove("active"));
-  const activeBtn = document.getElementById("tr-" + id);
-  if (activeBtn) activeBtn.classList.add("active");
-  const isLH = state.profile.hand === "LH";
-  document.getElementById("troubleAdvice").textContent = isLH ? item.lh : item.rh;
 }
 
 // Per-Oil-Pattern AI Sync
