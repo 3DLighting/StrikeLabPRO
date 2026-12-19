@@ -146,7 +146,7 @@
           <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
         </div>
 
-       <div class="field">
+        <div class="field">
           <label for="aiJsonInput">3. Paste AI JSON Response Here</label>
           <textarea id="aiJsonInput" class="textarea" placeholder='Paste the JSON returned by Google AI Mode or ChatGPT here...'></textarea>
         </div>
@@ -154,6 +154,7 @@
           <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save Pattern Strategy</button>
           <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
         </div>
+      </div>
     </section>
 
     <!-- 4. STRATEGY TAB -->
@@ -177,14 +178,6 @@
       </div>
 
       <div id="strategyCards"></div>
-
-      <!-- Pin-Leave Troubleshooter -->
-      <div class="card">
-        <h3 class="card-title" style="font-size:18px;">In-Game Pin-Leave Troubleshooter</h3>
-        <p class="card-sub">Tap a pin leave or reaction below for an instant offline adjustment on your next frame.</p>
-        <div id="troublePills" class="pill-row"></div>
-        <div id="troubleAdvice" class="pro-tip-box">Select a pin leave above to see your exact board &amp; hand adjustment.</div>
-      </div>
     </section>
 
     <!-- 5. SUPPORT TAB -->
@@ -192,7 +185,7 @@
       <div class="card">
         <h2 class="card-title">Free for Every Bowler — No Ads, No Subscriptions</h2>
         <p class="card-sub">Beat your average by 20+ pins or climbing the league standings? Toss a few bucks in the tip jar to support ongoing updates.</p>
-        
+
         <div class="action-grid" style="margin-bottom:12px;">
           <a class="btn btn-paypal" href="https://www.paypal.com/qrcodes/managed/7f08d56d-e76f-4ede-8eb9-c3da82ea68bb?utm_source=hawk_quick_link" target="_blank" rel="noopener noreferrer">Support via PayPal</a>
           <a class="btn btn-cashapp" href="https://cash.app/$3DLighting" target="_blank" rel="noopener noreferrer">Cash App ($3DLighting)</a>
@@ -236,7 +229,7 @@
         </details>
         <details class="faq-item">
           <summary>How do I use shot feedback to adjust my strategy?</summary>
-          <p>Tap a shot reaction chip on any Strategy ball card during league play. It logs under that oil pattern, highlights your instant move in the Troubleshooter, and reevaluates your lines the next time you sync that pattern.</p>
+          <p>Tap a shot reaction chip on any Strategy ball card during league play. It logs under that oil pattern, updates that card's live Pro Tip, and reevaluates your lines the next time you sync that pattern.</p>
         </details>
         <details class="faq-item">
           <summary>Can I install StrikeLab Pro on my phone's Home Screen?</summary>
