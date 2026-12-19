@@ -1,4 +1,4 @@
-/* StrikeLab Pro v7.7 - styles.css */
+/* StrikeLab Pro v8.0 - styles.css */
 :root {
   --primary: #ea580c;
   --primary-dark: #c2410c;
@@ -122,8 +122,8 @@ html, body {
 
 .card.strategy-card.synced {
   border-width: 2.5px;
-  border-color: var(--primary);
-  box-shadow: 0 8px 24px var(--soft);
+  border-color: var(--card-accent, var(--primary));
+  box-shadow: 0 8px 24px var(--card-glow, var(--soft));
 }
 
 .card-title {
@@ -409,6 +409,29 @@ html, body {
 .setup-list li strong {
   color: var(--muted);
   font-weight: 700;
+}
+
+.note-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.note-input {
+  flex: 1;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.card-divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 12px 0 10px;
 }
 
 .pro-tip-box {
