@@ -189,6 +189,37 @@ function formatBoard(num, isLH) {
   return `${clamped} (${side})`;
 }
 
+function normalizeHandClock(rawClock, style = "Tweener", fallback = "6:00") {
+  const safeFallback = fallback || "6:00";
+  const text = String(rawClock ?? "").trim();
+  if (!text) return safeFallback;
+
+  if (/\bthumb\b|watch\s*face|axis\s*tilt/i.test(text)) {
+    return safeFallback;
+  }
+
+  const match = text.match(/\b(\d{1,2}):(\d{2})\b/);
+  if (!match) return safeFallback;
+
+  const hour = parseInt(match[1], 10);
+  const mins = parseInt(match[2], 10);
+  if (mins < 0 || mins > 59) return safeFallback;
+
+  const isWideStyle = style === "Two-Handed" || style === "Cranker";
+  const minutes = hour * 60 + mins;
+
+  // 1-handers: 4:00 (240) to 7:00 (420)
+  // Two-Handed / Cranker: 3:30 (210) to 8:30 (510)
+  const minAllowed = isWideStyle ? 210 : 240;
+  const maxAllowed = isWideStyle ? 510 : 420;
+
+  if (minutes < minAllowed || minutes > maxAllowed) {
+    return safeFallback;
+  }
+
+  return `${hour}:${String(mins).padStart(2, "0")}`;
+}
+
 function pickSwapBall(currentBall, direction, balls) {
   const others = balls.filter(b => b.id !== currentBall.id);
   if (!others.length) return null;
@@ -241,7 +272,7 @@ function buildPatternMatrix(patId, recsObj = {}) {
         target: parseBoardNum(row[2], 10),
         grip: row[3] || getDefaultFingerGrip(state.profile.style),
         release: row[4] || "Behind ball",
-        clock: row[5] || "6:00",
+        clock: normalizeHandClock(row[5], state.profile.style, "6:00"),
         tip: row[6] || "",
         bailoutBallId: altRow ? altRow[0] : null,
         coverType: profile.coverType,
@@ -1096,6 +1127,8 @@ function renderStrategy() {
     const isSelectedCard = slotKey === activeSlotKey;
     const rankLabel = state.balls.length === 1 ? `Line Option #${idx + 1}` : `#${idx + 1} Recommended Ball`;
     const tipInfo = buildLiveProTip(ball, r, activePat.id, state.activeCondition, idx);
+    const matrixCell = state.matrices?.[activePat.id]?.[ball.id]?.[state.activeCondition];
+    const safeClock = normalizeHandClock(r[5], state.profile.style, matrixCell?.clock || "6:00");
 
     const reactionButtonsHtml = SHOT_REACTIONS.map(rx => `
       <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','${escapeHtml(rx.logLabel)}','${rx.symptomId}')">${escapeHtml(rx.label)}</button>
@@ -1139,7 +1172,7 @@ function renderStrategy() {
         <li><strong>Target / Arrows</strong><span>${escapeHtml(r[2] || "10 Board")}</span></li>
         <li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || fallbackGrip)}</span></li>
         <li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li>
-        <li><strong>Hand Set Position</strong><span>${escapeHtml(r[5] || "6:00")}</span></li>
+        <li><strong>Hand Set Position</strong><span>${escapeHtml(safeClock)}</span></li>
       </ul>
       <div class="note-row">
         <input
@@ -1334,6 +1367,10 @@ function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } =
     ? 'For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance (e.g. "Index slight spread, pinky tucked, steady off-hand support").'
     : 'For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").';
 
+  const isWideClockStyle = prof.style === "Two-Handed" || prof.style === "Cranker";
+  const clockRange = isWideClockStyle ? "3:30-8:30" : "4:00-7:00";
+  const clockRule = `Hand Set Position (index 5) MUST be a bowling release-clock time from the bowler's perspective in ${clockRange} (e.g. "6:00" baseline, "5:00" inside/rotation, "6:30" control). NEVER use thumb position, watch-face angles, or 9:00-3:00 drift.`;
+
   const schemaObj = {
     ...(includeBalls ? { balls: [{ id: "b1", name: "Official Name", cover: "Coverstock", specs: "RG • Diff", colors: ["#hex1", "#hex2", "#hex3"] }] } : {}),
     ...(includePattern ? { pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" } } : {}),
@@ -1359,8 +1396,8 @@ function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } =
         ]
       : []),
     'Honor data-integrity flags: Respect specFlags—flag impossible specs (e.g., diff > 0.060) as unverified, and treat "layout_unknown" as approximate rather than tuned.',
-    `Match & rank by physics hierarchy: Match oil (volume, length, transition) and bowler profile/feedback first; tie-break by RG/diff, weight, and pin/layout.`,
-    `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition (including a bailout/control option on transition). Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}`,
+    'Match & rank by physics hierarchy: Match oil (volume, length, transition) and bowler profile/feedback first; tie-break by RG/diff, weight, and pin/layout.',
+    `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition (including a bailout/control option on transition). Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule} ${clockRule}`,
     "No unescaped double quotes inside string values."
   ];
 
@@ -1518,7 +1555,6 @@ async function callGeminiJsonWithRetry(prompt, inlineImage = null, { requireKey 
       lastErr = err;
       const status = err?.status;
 
-      // Never retry 400 (bad request/schema) or 401/403 (auth/key)
       if (status === 400 || status === 401 || status === 403) {
         throw err;
       }
@@ -1633,7 +1669,12 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
 
   const normalizedRecs = {};
   for (const key of validConditions) {
-    normalizedRecs[key] = recs[key].slice(0, 7);
+    normalizedRecs[key] = recs[key].slice(0, 7).map(row => {
+      if (!Array.isArray(row)) return row;
+      const next = [...row];
+      next[5] = normalizeHandClock(next[5], state.profile.style, "6:00");
+      return next;
+    });
   }
 
   const ballUpdates = [];
