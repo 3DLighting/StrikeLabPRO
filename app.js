@@ -1346,6 +1346,26 @@ function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } =
     }
   };
 
+  const rules = [
+    ...(includeBalls
+      ? [
+          'Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included (e.g., "stone street AMF woodstock"), format as "Pattern Name - Center Name".',
+          'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).'
+        ]
+      : []),
+    ...(includePattern
+      ? [
+          'Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" (no addresses, phone numbers, or venue contact info).'
+        ]
+      : []),
+    'Honor data-integrity flags: Respect specFlags—flag impossible specs (e.g., diff > 0.060) as unverified, and treat "layout_unknown" as approximate rather than tuned.',
+    `Match & rank by physics hierarchy: Match oil (volume, length, transition) and bowler profile/feedback first; tie-break by RG/diff, weight, and pin/layout.`,
+    `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition (including a bailout/control option on transition). Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}`,
+    "No unescaped double quotes inside string values."
+  ];
+
+  const rulesText = rules.map((r, i) => `${i + 1}. ${r}`).join("\n");
+
   return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
 
 Bowler: ${prof.hand} ${prof.style}, ${prof.speed} mph, ${prof.rev} RPM${prof.pap ? `, PAP ${prof.pap}` : ""}
@@ -1354,13 +1374,7 @@ Arsenal:
 ${ballLines}${fbSection}
 
 Rules:
-1. Standardize names & center format: Auto-spellcheck ball and oil-pattern names. If a bowling center is included (e.g., "stone street AMF woodstock" or "stone street delk bowlero"), format "name" as "Pattern Name - Center Name" (e.g., "Stone Street - AMF Woodstock").
-2. ${includeBalls ? 'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).' : 'Arsenal specs are already enriched; omit the "balls" key unless a ball needs correction.'}
-3. ${includePattern ? 'Format pattern specs: Return "specs" as a pipe-separated breakdown with forward/reverse volume split, ratio, and lane-surface behavior (e.g., "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"). ZERO addresses, phone numbers, or venue contact info.' : 'Pattern specs are already enriched; omit the "pattern" key unless correction is needed.'}
-4. Honor data-integrity flags: Respect normalized flags passed in the prompt—flag impossible specs (such as differential > 0.060) as unverified instead of treating them as valid physics, and tag missing/blank layouts as "layout_unknown" rather than assuming a tuned layout.
-5. Match & rank by physics hierarchy: Match lane oil (volume, length, transition) and bowler profile (hand, style, speed/rev balance, PAP, feedback) first; within each condition, differentiate by (a) RG and differential, (b) ball weight, and (c) pin position/layout notes as tie-breakers.
-6. Scope & tuple contract: Follow ${countRule} as the overall ceiling while returning up to 3 distinct, non-redundant options per condition (fresh, transition, burn, carrydown)—or 3 lines for a 1-ball bag—including a bailout/control option on volatile transition. Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}
-7. Do not include unescaped double quotes inside string values.
+${rulesText}
 
 Exact JSON Schema:
 ${JSON.stringify(schemaObj)}`;
