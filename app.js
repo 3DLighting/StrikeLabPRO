@@ -3,7 +3,9 @@ const SCHEMA_VERSION = 8;
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 const BYOK_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
-const BYOK_TIMEOUT_MS = 25000;
+const BYOK_TIMEOUT_MS = 60000;
+const BYOK_MODEL_CACHE_KEY = "strikelab_byok_model_cache";
+const BYOK_MODEL_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_STATE = {
   schemaVersion: SCHEMA_VERSION,
@@ -1305,6 +1307,20 @@ function copyAndOpenAI(provider) {
   showToast("Prompt copied! Paste into AI tab, then return here.");
 }
 
+function getCachedByokModel() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BYOK_MODEL_CACHE_KEY) || "null");
+    if (raw?.model && Date.now() - raw.ts < BYOK_MODEL_TTL_MS) return raw.model;
+  } catch (_) {}
+  return null;
+}
+
+function setCachedByokModel(model) {
+  try {
+    localStorage.setItem(BYOK_MODEL_CACHE_KEY, JSON.stringify({ model, ts: Date.now() }));
+  } catch (_) {}
+}
+
 async function discoverFlashModel(key) {
   try {
     const res = await fetch(
@@ -1330,7 +1346,10 @@ async function discoverFlashModel(key) {
 
 async function fetchWithTimeout(url, options, timeoutMs = BYOK_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(
+    () => controller.abort(new DOMException("Auto-Sync timed out", "TimeoutError")),
+    timeoutMs
+  );
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } finally {
@@ -1342,14 +1361,21 @@ async function runByokAutoSync() {
   const key = (localStorage.getItem(BYOK_KEY) || "").trim();
   if (!key) return showToast("Save a Gemini API key in Profile first");
   const btn = document.getElementById("byokAutoSyncBtn");
+  const prevLabel = btn.textContent;
   btn.disabled = true;
   btn.textContent = "Finding active model...";
-  const payload = JSON.stringify({ contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }] });
+
+  const payload = JSON.stringify({
+    contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
+  });
+
   let lastError = null;
 
   try {
-    const discovered = await discoverFlashModel(key);
-    const candidates = Array.from(new Set([discovered, ...BYOK_MODELS].filter(Boolean)));
+    const cached = getCachedByokModel();
+    const discovered = cached ? null : await discoverFlashModel(key);
+    const candidates = Array.from(new Set([cached, discovered, ...BYOK_MODELS].filter(Boolean)));
 
     for (const model of candidates) {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -1367,8 +1393,12 @@ async function runByokAutoSync() {
           const data = await res.json();
           const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
           if (!rawText) throw new Error(`${model} -> Empty response`);
-          document.getElementById("aiJsonInput").value = rawText;
-          if (applyAIJson()) return;
+          const inputEl = document.getElementById("aiJsonInput");
+          if (inputEl) inputEl.value = rawText;
+          if (applyAIJson()) {
+            setCachedByokModel(model);
+            return;
+          }
           throw new Error(`${model} -> Invalid JSON response`);
         }
 
@@ -1380,25 +1410,23 @@ async function runByokAutoSync() {
         lastError = new Error(`${model} -> ${detail}`);
 
         if (res.status === 404) break;
-        if (res.status === 429 || res.status === 503) {
-          if (attempt === 0) {
-            await new Promise(r => setTimeout(r, 1200));
-            continue;
-          }
-          break;
+        if ((res.status === 429 || res.status === 503) && attempt === 0) {
+          await new Promise(r => setTimeout(r, 400));
+          continue;
         }
-        throw lastError;
+        break;
       }
     }
 
     throw lastError || new Error("No supported Gemini model returned 200 OK");
   } catch (err) {
     console.error("BYOK Auto-Sync error:", err);
-    const msg = err?.name === "AbortError" ? "Request timed out" : err.message;
+    const isTimeout = err?.name === "AbortError" || err?.name === "TimeoutError";
+    const msg = isTimeout ? "Request timed out" : err.message;
     showToast(`Auto-Sync failed: ${msg}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = "Auto-Sync Selected Pattern Now";
+    btn.textContent = prevLabel || "Auto-Sync Selected Pattern Now";
   }
 }
 
