@@ -9,6 +9,8 @@
   --muted: #475569;
   --soft: #ffedd5;
   --radius: 16px;
+  --kb-offset: 0px;
+  --vvh: 1vh;
 }
 
 body.support-theme {
@@ -527,6 +529,7 @@ html, body {
   display: none;
   align-items: flex-end;
   justify-content: center;
+  padding-bottom: var(--kb-offset, 0px);
 }
 
 .modal-backdrop.open {
@@ -537,10 +540,30 @@ html, body {
   background: #ffffff;
   width: 100%;
   max-width: 680px;
-  max-height: 90vh;
-  overflow-y: auto;
+  max-height: calc(var(--vvh, 1vh) * 92);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   border-radius: 20px 20px 0 0;
-  padding: 18px 16px 28px;
+  transition: max-height 0.15s ease-out;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 18px 16px 14px;
+}
+
+.modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  flex-shrink: 0;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #ffffff;
+  border-top: 1px solid var(--border);
 }
 
 .toast {
@@ -578,4 +601,48 @@ html, body {
   font-size: 14px;
   color: var(--muted);
   margin: 6px 0 0;
+}
+
+/* AI Sync Disclaimer & Ball-Return Spinner */
+.sync-disclaimer {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.ball-return-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 64px;
+  height: 16px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.ball-return-sphere {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: ballReturnRoll 1.25s ease-in-out infinite;
+}
+
+@keyframes ballReturnRoll {
+  0%   { transform: translateX(2px) rotate(0deg); }
+  50%  { transform: translateX(50px) rotate(360deg); }
+  100% { transform: translateX(2px) rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ball-return-sphere {
+    animation: none;
+  }
+  .modal-sheet {
+    transition: none;
+  }
 }
