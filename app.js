@@ -111,6 +111,24 @@ function hexToRgb(hex) {
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 
+function normalizeHexList(colors = [], pinnedColor = "", colorLocked = false) {
+  const seen = new Set();
+  const out = [];
+  const pushHex = c => {
+    const s = String(c || "").trim().toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(s) && !seen.has(s)) {
+      seen.add(s);
+      out.push(s);
+    }
+  };
+  if (colorLocked && isValidHex(pinnedColor)) {
+    const p = String(pinnedColor).trim().toLowerCase();
+    if (p.length === 7) pushHex(p);
+  }
+  if (Array.isArray(colors)) colors.forEach(pushHex);
+  return out.slice(0, 3);
+}
+
 function makeSlotKey(ballId, idx = 0) {
   return `${ballId}__${idx}`;
 }
@@ -218,6 +236,29 @@ function normalizeHandClock(rawClock, style = "Tweener", fallback = "6:00") {
   }
 
   return `${hour}:${String(mins).padStart(2, "0")}`;
+}
+
+function canonicalizeRecRow(row, profile = {}) {
+  if (!Array.isArray(row)) return row;
+  const isLH = profile.hand === "LH";
+  const style = profile.style || "Tweener";
+  const next = [...row];
+
+  const feetNum = parseBoardNum(next[1], NaN);
+  if (Number.isFinite(feetNum)) next[1] = formatBoard(feetNum, isLH);
+
+  const targetNum = parseBoardNum(next[2], NaN);
+  if (Number.isFinite(targetNum)) next[2] = formatBoard(targetNum, isLH);
+
+  const grip = String(next[3] ?? "").trim();
+  if (!grip) next[3] = getDefaultFingerGrip(style);
+
+  const release = String(next[4] ?? "").trim();
+  if (!release) next[4] = style === "Two-Handed" ? "Smooth/controlled" : "Behind ball";
+
+  next[5] = normalizeHandClock(next[5], style, "6:00");
+  next[6] = String(next[6] ?? "").trim() || "Keep tempo smooth through the release.";
+  return next;
 }
 
 function pickSwapBall(currentBall, direction, balls) {
@@ -1313,6 +1354,43 @@ function isBallEnriched(ball) {
   return hasCover && hasSpecs && hasColors;
 }
 
+function shouldEnrichBall(ball, { force = false } = {}) {
+  if (!ball) return false;
+  if (force) return true;
+  return !isBallEnriched(ball);
+}
+
+function mergeBallEnrichment(target, incoming, { force = false } = {}) {
+  if (!target || !incoming) return false;
+  let unverifiedSpec = false;
+
+  if (incoming.name && (force || !target.name)) {
+    target.name = String(incoming.name).trim();
+  }
+  if (incoming.cover && (force || !target.cover || target.cover === "Unknown")) {
+    target.cover = String(incoming.cover).trim();
+  }
+  if (typeof incoming.specs === "string" && incoming.specs.trim() && (force || !target.specs)) {
+    const meta = normalizeBallSpecs({ specs: incoming.specs });
+    if (!meta.flags.includes("diff_exceeds_usbc_max")) {
+      target.specs = incoming.specs.trim();
+    } else {
+      unverifiedSpec = true;
+    }
+  }
+  if (Array.isArray(incoming.colors) && incoming.colors.length) {
+    const hasExistingPalette = Array.isArray(target.colors) && target.colors.length > 0;
+    if (force || !hasExistingPalette) {
+      const merged = normalizeHexList(incoming.colors, target.color, target.colorLocked);
+      if (merged.length) {
+        target.colors = merged;
+        if (!target.colorLocked) target.color = merged[0];
+      }
+    }
+  }
+  return unverifiedSpec;
+}
+
 function isPatternEnriched(pattern) {
   if (!pattern) return false;
   const specs = String(pattern.specs || "").trim();
@@ -1372,33 +1450,34 @@ function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } =
   const clockRule = `Hand Set Position (index 5) MUST be a bowling release-clock time from the bowler's perspective in ${clockRange} (e.g. "6:00" baseline, "5:00" inside/rotation, "6:30" control). NEVER use thumb position, watch-face angles, or 9:00-3:00 drift.`;
 
   const schemaObj = {
-    ...(includeBalls ? { balls: [{ id: "b1", name: "Official Name", cover: "Coverstock", specs: "RG • Diff", colors: ["#hex1", "#hex2", "#hex3"] }] } : {}),
-    ...(includePattern ? { pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" } } : {}),
     recs: {
       fresh: [["b1", "<feet>", "<target>", "<finger/grip>", "<hand release>", "<clock set>", "<tip>"]],
       transition: [],
       burn: [],
       carrydown: [],
       crankers: []
-    }
+    },
+    ...(includeBalls ? { balls: [{ id: "b1", name: "Official Name", cover: "Coverstock", specs: "RG • Diff", colors: ["#hex1", "#hex2", "#hex3"] }] } : {}),
+    ...(includePattern ? { pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" } } : {})
   };
 
+  // Ordered for instruction salience: physics/tuple/clock/JSON rules first, optional metadata enrichment last.
   const rules = [
-    ...(includeBalls
-      ? [
-          'Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included (e.g., "stone street AMF woodstock"), format as "Pattern Name - Center Name".',
-          'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).'
-        ]
-      : []),
+    "No unescaped double quotes inside string values.",
+    `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition (including a bailout/control option on transition). Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule} ${clockRule}`,
+    "Match & rank by physics hierarchy: Match oil (volume, length, transition) and bowler profile/feedback first; tie-break by RG/diff, weight, and pin/layout.",
+    'Honor data-integrity flags: Respect specFlags—flag impossible specs (e.g., diff > 0.060) as unverified, and treat "layout_unknown" as approximate rather than tuned.',
     ...(includePattern
       ? [
           'Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" (no addresses, phone numbers, or venue contact info).'
         ]
       : []),
-    'Honor data-integrity flags: Respect specFlags—flag impossible specs (e.g., diff > 0.060) as unverified, and treat "layout_unknown" as approximate rather than tuned.',
-    'Match & rank by physics hierarchy: Match oil (volume, length, transition) and bowler profile/feedback first; tie-break by RG/diff, weight, and pin/layout.',
-    `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition (including a bailout/control option on transition). Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule} ${clockRule}`,
-    "No unescaped double quotes inside string values."
+    ...(includeBalls
+      ? [
+          'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).',
+          'Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included (e.g., "stone street AMF woodstock"), format as "Pattern Name - Center Name".'
+        ]
+      : [])
   ];
 
   const rulesText = rules.map((r, i) => `${i + 1}. ${r}`).join("\n");
@@ -1420,7 +1499,7 @@ ${JSON.stringify(schemaObj)}`;
 function copyPromptOnly() {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prompt = buildPatternSyncPrompt({
-    includeBalls: state.balls.some(b => !isBallEnriched(b)),
+    includeBalls: state.balls.some(b => shouldEnrichBall(b)),
     includePattern: !isPatternEnriched(pat)
   });
   copyText(prompt, "Prompt copied to clipboard");
@@ -1429,7 +1508,7 @@ function copyPromptOnly() {
 function copyAndOpenAI(provider) {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prompt = buildPatternSyncPrompt({
-    includeBalls: state.balls.some(b => !isBallEnriched(b)),
+    includeBalls: state.balls.some(b => shouldEnrichBall(b)),
     includePattern: !isPatternEnriched(pat)
   });
   state.activeTab = "sync";
@@ -1574,7 +1653,7 @@ async function callGeminiJsonWithRetry(prompt, inlineImage = null, { requireKey 
 async function enrichBallOnSave(ballId, { force = false } = {}) {
   const ball = state.balls.find(b => b.id === ballId);
   if (!ball || !(localStorage.getItem(BYOK_KEY) || "").trim()) return;
-  if (!force && isBallEnriched(ball)) return;
+  if (!shouldEnrichBall(ball, { force })) return;
 
   try {
     const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}`;
@@ -1583,21 +1662,7 @@ async function enrichBallOnSave(ballId, { force = false } = {}) {
     const target = state.balls.find(b => b.id === ballId);
     if (!target || !data) return;
 
-    if (data.name && (force || !target.name)) target.name = String(data.name).trim();
-    if (data.cover && (force || !target.cover || target.cover === "Unknown")) {
-      target.cover = String(data.cover).trim();
-    }
-    if (typeof data.specs === "string" && data.specs.trim() && (force || !target.specs)) {
-      const meta = normalizeBallSpecs({ specs: data.specs });
-      if (!meta.flags.includes("diff_exceeds_usbc_max")) target.specs = data.specs.trim();
-    }
-    if (Array.isArray(data.colors) && data.colors.length) {
-      const hexes = data.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
-      if (hexes.length) {
-        target.colors = hexes;
-        if (!target.colorLocked) target.color = hexes[0];
-      }
-    }
+    mergeBallEnrichment(target, data, { force });
 
     refreshAllMatrices();
     saveState();
@@ -1669,12 +1734,7 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
 
   const normalizedRecs = {};
   for (const key of validConditions) {
-    normalizedRecs[key] = recs[key].slice(0, 7).map(row => {
-      if (!Array.isArray(row)) return row;
-      const next = [...row];
-      next[5] = normalizeHandClock(next[5], state.profile.style, "6:00");
-      return next;
-    });
+    normalizedRecs[key] = recs[key].slice(0, 7).map(row => canonicalizeRecRow(row, state.profile));
   }
 
   const ballUpdates = [];
@@ -1704,19 +1764,8 @@ function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } =
   let unverifiedSpecCount = 0;
 
   for (const { target, incoming } of ballUpdates) {
-    if (incoming.name) target.name = String(incoming.name).trim();
-    if (incoming.cover) target.cover = String(incoming.cover).trim();
-    if (typeof incoming.specs === "string" && incoming.specs.trim()) {
-      const incomingMeta = normalizeBallSpecs({ specs: incoming.specs });
-      if (!incomingMeta.flags.includes("diff_exceeds_usbc_max")) {
-        target.specs = incoming.specs.trim();
-      } else {
-        unverifiedSpecCount += 1;
-      }
-    }
-    if (Array.isArray(incoming.colors) && incoming.colors.length) {
-      target.colors = incoming.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
-      if (!target.colorLocked && target.colors[0]) target.color = target.colors[0];
+    if (mergeBallEnrichment(target, incoming, { force: false })) {
+      unverifiedSpecCount += 1;
     }
   }
 
@@ -1761,7 +1810,7 @@ async function runByokAutoSync({ forceReenrich = false } = {}) {
 
   const inputEl = document.getElementById("aiJsonInput");
   const prompt = buildPatternSyncPrompt({
-    includeBalls: forceReenrich || state.balls.some(b => !isBallEnriched(b)),
+    includeBalls: forceReenrich || state.balls.some(b => shouldEnrichBall(b)),
     includePattern: forceReenrich || !isPatternEnriched(targetPat)
   });
 
