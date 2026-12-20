@@ -1310,11 +1310,15 @@ async function runByokAutoSync() {
   btn.disabled = true;
   btn.textContent = "Syncing Pattern...";
   try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }] })
-    });
+    const MODEL = "gemini-2.5-flash"; // Update if ListModels shows another active model ID
+const res = await fetch(
+  `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+  {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({ contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }] })
+  }
+);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
