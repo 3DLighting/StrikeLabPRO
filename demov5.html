@@ -22,7 +22,7 @@
   <main class="container">
 
     <!-- 1. PROFILE TAB -->
-    <section id="screen-profile" class="screen">
+    <section id="screen-profile" class="screen active">
       <div class="card">
         <h2 class="card-title">Bowler Profile</h2>
         <p class="card-sub">Personalizes board lines, breakpoint targets, and ball angles for your style.</p>
@@ -155,11 +155,12 @@
           <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save Pattern Strategy</button>
           <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
         </div>
+        <p class="sync-disclaimer" role="note">AI suggestions can be wrong or incomplete. Verify ball specs, layouts, and lane adjustments before throwing.</p>
       </div>
     </section>
 
     <!-- 4. STRATEGY TAB -->
-    <section id="screen-strategy" class="screen active">
+    <section id="screen-strategy" class="screen">
       <div class="card">
         <span class="section-label">Active Center / Oil Pattern</span>
         <div id="strategyPatternPills" class="pill-row"></div>
@@ -242,73 +243,75 @@
 
   <div id="ballModal" class="modal-backdrop" onclick="if(event.target===this)closeBallModal()">
     <div class="modal-sheet">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 id="ballModalTitle" class="card-title" style="margin:0;">Add Bowling Ball</h3>
-        <button class="btn btn-sm" onclick="closeBallModal()">Close</button>
-      </div>
-
-      <input type="hidden" id="editBallId" />
-      <div class="grid-2">
-        <div class="field">
-          <label for="ballNameInput">Ball Name &amp; Brand</label>
-          <input id="ballNameInput" class="input" type="text" placeholder="e.g. Hammer Black Widow 3.0" />
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 id="ballModalTitle" class="card-title" style="margin:0;">Add Bowling Ball</h3>
+          <button type="button" class="btn btn-sm" onclick="closeBallModal()">Close</button>
         </div>
-        <div class="field">
-          <label for="ballWeightInput">Weight</label>
-          <select id="ballWeightInput" class="select">
-            <option value="16 lb">16 lb</option>
-            <option value="15 lb" selected>15 lb</option>
-            <option value="14 lb">14 lb</option>
-            <option value="13 lb">13 lb</option>
-            <option value="12 lb">12 lb</option>
-          </select>
-        </div>
-      </div>
 
-      <div class="field">
-        <label>Coverstock Theme Color (AI Swatches + Custom Override)</label>
-        <div id="ballSwatchRow" class="swatch-row"></div>
-      </div>
-
-      <div class="field">
-        <label>Visible Pin Position</label>
-        <div id="pinPosPills" class="pill-row"></div>
-      </div>
-
-      <div class="field">
-        <label for="ballLayoutInput">Drill Layout / Surface Notes (Optional)</label>
-        <input id="ballLayoutInput" class="input" type="text" placeholder="e.g. 50 x 4.5 x 35, 2000 Abralon" />
-      </div>
-
-      <div class="grid-2" style="margin-bottom:12px;">
-        <div class="photo-slot">
-          <div style="font-size:13px;font-weight:800;margin-bottom:6px;">1. Ball Logo Photo</div>
-          <div id="logoPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Logo Photo</span></div>
-          <div class="action-grid" style="justify-content:center;">
-            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','cam')">Cam</button>
-            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','file')">File</button>
-            <button type="button" class="btn btn-sm" onclick="clearBallPhoto('logo')">Clear</button>
+        <input type="hidden" id="editBallId" />
+        <div class="grid-2">
+          <div class="field">
+            <label for="ballNameInput">Ball Name &amp; Brand</label>
+            <input id="ballNameInput" class="input" type="text" placeholder="e.g. Hammer Black Widow 3.0" />
           </div>
-          <input id="logoCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
-          <input id="logoFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
+          <div class="field">
+            <label for="ballWeightInput">Weight</label>
+            <select id="ballWeightInput" class="select">
+              <option value="16 lb">16 lb</option>
+              <option value="15 lb" selected>15 lb</option>
+              <option value="14 lb">14 lb</option>
+              <option value="13 lb">13 lb</option>
+              <option value="12 lb">12 lb</option>
+            </select>
+          </div>
         </div>
 
-        <div class="photo-slot">
-          <div style="font-size:13px;font-weight:800;margin-bottom:6px;">2. Drill Layout Photo</div>
-          <div id="layoutPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Layout Photo</span></div>
-          <div class="action-grid" style="justify-content:center;">
-            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','cam')">Cam</button>
-            <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','file')">File</button>
-            <button type="button" class="btn btn-sm" onclick="clearBallPhoto('layout')">Clear</button>
-          </div>
-          <input id="layoutCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
-          <input id="layoutFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
+        <div class="field">
+          <label>Coverstock Theme Color (AI Swatches + Custom Override)</label>
+          <div id="ballSwatchRow" class="swatch-row"></div>
         </div>
+
+        <div class="field">
+          <label>Visible Pin Position</label>
+          <div id="pinPosPills" class="pill-row"></div>
+        </div>
+
+        <div class="field">
+          <label for="ballLayoutInput">Drill Layout / Surface Notes (Optional)</label>
+          <input id="ballLayoutInput" class="input" type="text" placeholder="e.g. 50 x 4.5 x 35, 2000 Abralon" />
+        </div>
+
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="photo-slot">
+            <div style="font-size:13px;font-weight:800;margin-bottom:6px;">1. Ball Logo Photo</div>
+            <div id="logoPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Logo Photo</span></div>
+            <div class="action-grid" style="justify-content:center;">
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','cam')">Cam</button>
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','file')">File</button>
+              <button type="button" class="btn btn-sm" onclick="clearBallPhoto('logo')">Clear</button>
+            </div>
+            <input id="logoCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
+            <input id="logoFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
+          </div>
+
+          <div class="photo-slot">
+            <div style="font-size:13px;font-weight:800;margin-bottom:6px;">2. Drill Layout Photo</div>
+            <div id="layoutPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Layout Photo</span></div>
+            <div class="action-grid" style="justify-content:center;">
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','cam')">Cam</button>
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','file')">File</button>
+              <button type="button" class="btn btn-sm" onclick="clearBallPhoto('layout')">Clear</button>
+            </div>
+            <input id="layoutCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
+            <input id="layoutFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-soft btn-block" onclick="copyVisionLayoutPrompt()">Copy Vision Layout Prompt for Google AI Mode</button>
       </div>
 
-      <button type="button" class="btn btn-soft btn-block" style="margin-bottom:10px;" onclick="copyVisionLayoutPrompt()">Copy Vision Layout Prompt for Google AI Mode</button>
-
-      <div class="action-grid">
+      <div class="modal-footer action-grid">
         <button type="button" class="btn btn-primary" style="flex:1;" onclick="saveBall()">Save Ball</button>
         <button type="button" id="deleteBallBtn" class="btn" style="display:none;" onclick="deleteBall()">Delete</button>
       </div>
@@ -318,20 +321,22 @@
   <!-- PATTERN ADD / EDIT MODAL -->
   <div id="patternModal" class="modal-backdrop" onclick="if(event.target===this)closePatternModal()">
     <div class="modal-sheet">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 id="patternModalTitle" class="card-title" style="margin:0;">Add Oil Pattern / Center</h3>
-        <button class="btn btn-sm" onclick="closePatternModal()">Close</button>
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 id="patternModalTitle" class="card-title" style="margin:0;">Add Oil Pattern / Center</h3>
+          <button type="button" class="btn btn-sm" onclick="closePatternModal()">Close</button>
+        </div>
+        <input type="hidden" id="editPatternId" />
+        <div class="field">
+          <label for="patternNameInput">Center or Oil Pattern Name</label>
+          <input id="patternNameInput" class="input" type="text" placeholder="e.g. Bowlero Smyrna House Shot or Kegel Stone Street" />
+        </div>
+        <div class="field">
+          <label for="patternSpecsInput">Lane Telemetry (Optional — AI Sync auto-fills concise specs)</label>
+          <input id="patternSpecsInput" class="input" type="text" placeholder="e.g. 41 ft • 24 mL • 10:1 Ratio • HPL" />
+        </div>
       </div>
-      <input type="hidden" id="editPatternId" />
-      <div class="field">
-        <label for="patternNameInput">Center or Oil Pattern Name</label>
-        <input id="patternNameInput" class="input" type="text" placeholder="e.g. Bowlero Smyrna House Shot or Kegel Stone Street" />
-      </div>
-      <div class="field">
-        <label for="patternSpecsInput">Lane Telemetry (Optional — AI Sync auto-fills concise specs)</label>
-        <input id="patternSpecsInput" class="input" type="text" placeholder="e.g. 41 ft • 24 mL • 10:1 Ratio • HPL" />
-      </div>
-      <div class="action-grid">
+      <div class="modal-footer action-grid">
         <button type="button" class="btn btn-primary" style="flex:1;" onclick="savePattern()">Save Pattern</button>
         <button type="button" id="deletePatternBtn" class="btn" style="display:none;" onclick="deletePattern()">Delete</button>
       </div>
@@ -340,7 +345,7 @@
 
   <!-- Bottom Navigation (Emoji-Free Vector SVG Icons) -->
   <nav class="bottom-nav" aria-label="Main Navigation">
-    <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
+    <button class="nav-btn active" data-tab="profile" onclick="switchTab('profile')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-4 14.2-4 16 0"/></svg>
       <span>Profile</span>
     </button>
@@ -352,7 +357,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
       <span>AI Sync</span>
     </button>
-    <button class="nav-btn active" data-tab="strategy" onclick="switchTab('strategy')">
+    <button class="nav-btn" data-tab="strategy" onclick="switchTab('strategy')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
       <span>Strategy</span>
     </button>
