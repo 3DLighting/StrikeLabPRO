@@ -2,6 +2,7 @@
 const SCHEMA_VERSION = 8;
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
+const BYOK_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
 
 const DEFAULT_STATE = {
   schemaVersion: SCHEMA_VERSION,
@@ -1309,24 +1310,44 @@ async function runByokAutoSync() {
   const btn = document.getElementById("byokAutoSyncBtn");
   btn.disabled = true;
   btn.textContent = "Syncing Pattern...";
+  const payload = JSON.stringify({ contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }] });
+  let lastError = null;
+
   try {
-    const MODEL = "gemini-2.5-flash"; // Update if ListModels shows another active model ID
-const res = await fetch(
-  `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-  {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }] })
-  }
-);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    if (!rawText) throw new Error("Empty response");
-    document.getElementById("aiJsonInput").value = rawText;
-    applyAIJson();
+    for (const model of BYOK_MODELS) {
+      btn.textContent = `Syncing (${model})...`;
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: payload
+        }
+      );
+
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.error?.message) detail = `${res.status}: ${errJson.error.message}`;
+        } catch (_) {}
+        lastError = new Error(`${model} -> ${detail}`);
+        if (res.status === 404) continue;
+        throw lastError;
+      }
+
+      const data = await res.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      if (!rawText) throw new Error(`${model} -> Empty response`);
+      document.getElementById("aiJsonInput").value = rawText;
+      applyAIJson();
+      return;
+    }
+
+    throw lastError || new Error("No supported Gemini model returned 200 OK");
   } catch (err) {
-    showToast("Auto-Sync failed — check API key or use Copy & Open");
+    console.error("BYOK Auto-Sync error:", err);
+    showToast(`Auto-Sync failed: ${err.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = "Auto-Sync Selected Pattern Now";
