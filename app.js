@@ -3,6 +3,7 @@ const SCHEMA_VERSION = 8;
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
 const BYOK_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
+const BYOK_TIMEOUT_MS = 25000;
 
 const DEFAULT_STATE = {
   schemaVersion: SCHEMA_VERSION,
@@ -386,7 +387,7 @@ function sliceRootJSON(raw) {
       }
     }
   }
-  let sliced = end !== -1 ? s.slice(start, end + 1) : s.slice(start);
+  const sliced = end !== -1 ? s.slice(start, end + 1) : s.slice(start);
   return sliced.replace(/,\s*([}\]])/g, "$1");
 }
 
@@ -1118,9 +1119,9 @@ function renderStrategy() {
           class="note-input"
           type="text"
           placeholder="Lane/shot note for ${escapeHtml(ball.name)}..."
-          onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeSlotKey}', this);}"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeSlotKey}');}"
         />
-        <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeSlotKey}', this.previousElementSibling)">Save Note</button>
+        <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeSlotKey}')">Save Note</button>
       </div>
       <hr class="card-divider" />
       <div>
@@ -1139,9 +1140,9 @@ function renderStrategy() {
   });
 }
 
-function addFreeformFeedback(slotKey, inputEl) {
+function addFreeformFeedback(slotKey) {
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
-  const input = inputEl || document.getElementById(`freeformFeedbackInput-${slotKey}`);
+  const input = document.getElementById(`freeformFeedbackInput-${slotKey}`);
   if (!activePat || !input) return;
 
   const text = input.value.trim();
@@ -1312,14 +1313,28 @@ async function discoverFlashModel(key) {
     );
     if (!res.ok) return null;
     const data = await res.json();
-    const models = (data.models || []).filter(m =>
-      Array.isArray(m.supportedGenerationMethods) &&
-      m.supportedGenerationMethods.includes("generateContent")
-    );
-    const flash = models.find(m => /flash/i.test(m.name)) || models[0];
-    return flash ? flash.name.replace(/^models\//, "") : null;
+    const candidates = (data.models || [])
+      .filter(m =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes("generateContent")
+      )
+      .map(m => String(m.name || "").replace(/^models\//, ""))
+      .filter(name => name && !/(live|audio|image|tts|embedding|imagen|veo|aqa)/i.test(name));
+
+    const preferred = candidates.find(name => /flash/i.test(name) && !/(preview|exp)/i.test(name));
+    return preferred || candidates.find(name => /flash/i.test(name)) || candidates[0] || null;
   } catch (_) {
     return null;
+  }
+}
+
+async function fetchWithTimeout(url, options, timeoutMs = BYOK_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -1339,7 +1354,7 @@ async function runByokAutoSync() {
     for (const model of candidates) {
       for (let attempt = 0; attempt < 2; attempt++) {
         btn.textContent = attempt === 0 ? `Syncing (${model})...` : `Retrying (${model})...`;
-        const res = await fetch(
+        const res = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
             method: "POST",
@@ -1353,8 +1368,8 @@ async function runByokAutoSync() {
           const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
           if (!rawText) throw new Error(`${model} -> Empty response`);
           document.getElementById("aiJsonInput").value = rawText;
-          applyAIJson();
-          return;
+          if (applyAIJson()) return;
+          throw new Error(`${model} -> Invalid JSON response`);
         }
 
         let detail = `HTTP ${res.status}`;
@@ -1379,7 +1394,8 @@ async function runByokAutoSync() {
     throw lastError || new Error("No supported Gemini model returned 200 OK");
   } catch (err) {
     console.error("BYOK Auto-Sync error:", err);
-    showToast(`Auto-Sync failed: ${err.message}`);
+    const msg = err?.name === "AbortError" ? "Request timed out" : err.message;
+    showToast(`Auto-Sync failed: ${msg}`);
   } finally {
     btn.disabled = false;
     btn.textContent = "Auto-Sync Selected Pattern Now";
@@ -1387,15 +1403,20 @@ async function runByokAutoSync() {
 }
 
 function applyAIJson() {
-  const raw = document.getElementById("aiJsonInput").value;
+  const inputEl = document.getElementById("aiJsonInput");
+  const raw = inputEl ? inputEl.value : "";
   const cleaned = sliceRootJSON(raw);
-  if (!cleaned) return showToast("No valid JSON found in pasted text");
+  if (!cleaned) {
+    showToast("No valid JSON found in pasted text");
+    return false;
+  }
 
   let parsed;
   try {
     parsed = JSON.parse(cleaned);
   } catch (e) {
-    return showToast("Could not parse JSON — make sure full response was copied");
+    showToast("Could not parse JSON — make sure full response was copied");
+    return false;
   }
 
   let unverifiedSpecCount = 0;
@@ -1437,7 +1458,7 @@ function applyAIJson() {
     state.selectedStrategySlotKey = null;
   }
 
-  document.getElementById("aiJsonInput").value = "";
+  if (inputEl) inputEl.value = "";
   saveState();
   switchTab("strategy");
   showToast(
@@ -1445,6 +1466,7 @@ function applyAIJson() {
       ? `Synced ${targetPat?.name || "pattern"} (${unverifiedSpecCount} unverified spec skipped)`
       : `Synced & cached ${targetPat ? targetPat.name : "pattern"}!`
   );
+  return true;
 }
 
 function toggleQrGrid() {
