@@ -1304,44 +1304,76 @@ function copyAndOpenAI(provider) {
   showToast("Prompt copied! Paste into AI tab, then return here.");
 }
 
+async function discoverFlashModel(key) {
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models",
+      { headers: { "x-goog-api-key": key } }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const models = (data.models || []).filter(m =>
+      Array.isArray(m.supportedGenerationMethods) &&
+      m.supportedGenerationMethods.includes("generateContent")
+    );
+    const flash = models.find(m => /flash/i.test(m.name)) || models[0];
+    return flash ? flash.name.replace(/^models\//, "") : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function runByokAutoSync() {
   const key = (localStorage.getItem(BYOK_KEY) || "").trim();
   if (!key) return showToast("Save a Gemini API key in Profile first");
   const btn = document.getElementById("byokAutoSyncBtn");
   btn.disabled = true;
-  btn.textContent = "Syncing Pattern...";
+  btn.textContent = "Finding active model...";
   const payload = JSON.stringify({ contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }] });
   let lastError = null;
 
   try {
-    for (const model of BYOK_MODELS) {
-      btn.textContent = `Syncing (${model})...`;
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body: payload
-        }
-      );
+    const discovered = await discoverFlashModel(key);
+    const candidates = Array.from(new Set([discovered, ...BYOK_MODELS].filter(Boolean)));
 
-      if (!res.ok) {
+    for (const model of candidates) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        btn.textContent = attempt === 0 ? `Syncing (${model})...` : `Retrying (${model})...`;
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+            body: payload
+          }
+        );
+
+        if (res.ok) {
+          const data = await res.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          if (!rawText) throw new Error(`${model} -> Empty response`);
+          document.getElementById("aiJsonInput").value = rawText;
+          applyAIJson();
+          return;
+        }
+
         let detail = `HTTP ${res.status}`;
         try {
           const errJson = await res.json();
           if (errJson?.error?.message) detail = `${res.status}: ${errJson.error.message}`;
         } catch (_) {}
         lastError = new Error(`${model} -> ${detail}`);
-        if (res.status === 404) continue;
+
+        if (res.status === 404) break;
+        if (res.status === 429 || res.status === 503) {
+          if (attempt === 0) {
+            await new Promise(r => setTimeout(r, 1200));
+            continue;
+          }
+          break;
+        }
         throw lastError;
       }
-
-      const data = await res.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      if (!rawText) throw new Error(`${model} -> Empty response`);
-      document.getElementById("aiJsonInput").value = rawText;
-      applyAIJson();
-      return;
     }
 
     throw lastError || new Error("No supported Gemini model returned 200 OK");
