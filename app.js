@@ -2,7 +2,10 @@
 const SCHEMA_VERSION = 8;
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
-const BYOK_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
+const BYOK_DEFAULT_MODEL = "gemini-flash-latest";
+const BYOK_MAX_ATTEMPTS = 3;
+const BYOK_RETRY_BASE_MS = 400;
+const BYOK_RETRY_CAP_MS = 1200;
 const BYOK_TIMEOUT_MS = 60000;
 const BYOK_MODEL_CACHE_KEY = "strikelab_byok_model_cache";
 const BYOK_MODEL_TTL_MS = 24 * 60 * 60 * 1000;
@@ -877,9 +880,14 @@ function saveBall() {
   const weight = document.getElementById("ballWeightInput").value;
   const layout = document.getElementById("ballLayoutInput").value.trim();
 
+  let targetId = id;
+  let isNew = false;
+  let nameChanged = false;
+
   if (id) {
     const idx = state.balls.findIndex(b => b.id === id);
     if (idx !== -1) {
+      nameChanged = state.balls[idx].name.toLowerCase() !== name.toLowerCase();
       state.balls[idx] = {
         ...state.balls[idx],
         name,
@@ -893,9 +901,10 @@ function saveBall() {
       };
     }
   } else {
-    const newId = "b" + Date.now();
+    isNew = true;
+    targetId = "b" + Date.now();
     state.balls.push({
-      id: newId,
+      id: targetId,
       name,
       weight,
       cover: "",
@@ -908,7 +917,7 @@ function saveBall() {
       logoImg: modalLogoImg,
       layoutImg: modalLayoutImg
     });
-    state.selectedBallId = newId;
+    state.selectedBallId = targetId;
     state.selectedStrategySlotKey = null;
   }
   refreshAllMatrices();
@@ -916,6 +925,10 @@ function saveBall() {
   closeBallModal();
   renderAll();
   showToast("Ball saved");
+
+  if (targetId && (isNew || nameChanged)) {
+    enrichBallOnSave(targetId, { force: nameChanged });
+  }
 }
 
 function deleteBall() {
@@ -966,18 +979,31 @@ function savePattern() {
   const name = document.getElementById("patternNameInput").value.trim();
   if (!name) return showToast("Enter a center or pattern name");
   const specs = document.getElementById("patternSpecsInput").value.trim();
+
+  let targetId = id;
+  let isNew = false;
+  let nameChanged = false;
+
   if (id) {
     const idx = state.patterns.findIndex(p => p.id === id);
-    if (idx !== -1) state.patterns[idx] = { ...state.patterns[idx], name, specs };
+    if (idx !== -1) {
+      nameChanged = state.patterns[idx].name.toLowerCase() !== name.toLowerCase();
+      state.patterns[idx] = { ...state.patterns[idx], name, specs };
+    }
   } else {
-    const newId = "p" + Date.now();
-    state.patterns.push({ id: newId, name, specs });
-    state.activePatternId = newId;
+    isNew = true;
+    targetId = "p" + Date.now();
+    state.patterns.push({ id: targetId, name, specs });
+    state.activePatternId = targetId;
   }
   saveState();
   closePatternModal();
   renderAll();
   showToast("Pattern saved");
+
+  if (targetId && (isNew || nameChanged)) {
+    enrichPatternOnSave(targetId, { force: nameChanged });
+  }
 }
 
 function deletePattern() {
@@ -1209,7 +1235,7 @@ function clearPatternFeedback() {
 }
 
 // ============================================================================
-// AI SYNC & SUPPORT
+// AI SYNC, ENRICHMENT & SUPPORT
 // ============================================================================
 function renderSync() {
   const sel = document.getElementById("syncPatternSelect");
@@ -1246,7 +1272,49 @@ function clearAiJsonInput() {
   showToast("Paste box cleared");
 }
 
-function buildPatternSyncPrompt() {
+function isBallEnriched(ball) {
+  if (!ball) return false;
+  const hasCover = Boolean(String(ball.cover || "").trim()) && ball.cover !== "Unknown";
+  const hasSpecs = Boolean(String(ball.specs || "").trim());
+  const hasColors = Array.isArray(ball.colors) && ball.colors.length > 0;
+  return hasCover && hasSpecs && hasColors;
+}
+
+function isPatternEnriched(pattern) {
+  if (!pattern) return false;
+  const specs = String(pattern.specs || "").trim();
+  return specs.length >= 12 && !/pending|unknown/i.test(specs);
+}
+
+function sleepWithJitter(attempt) {
+  const exp = Math.min(BYOK_RETRY_CAP_MS, BYOK_RETRY_BASE_MS * Math.pow(2, attempt));
+  const jitter = Math.floor(Math.random() * 250);
+  return new Promise(resolve => setTimeout(resolve, exp + jitter));
+}
+
+function isTransientHttpError(status) {
+  return status === 429 || status === 503;
+}
+
+function isTransientNetworkError(err) {
+  if (!err) return false;
+  if (err.name === "AbortError" || err.name === "TimeoutError") return true;
+  if (err instanceof TypeError) return true;
+  return /network|timeout|fetch|econnreset|etimedout/i.test(String(err.message || ""));
+}
+
+function renderByokFallbackAction(containerId = "aiSyncStatus") {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = `
+    <span class="sync-err">Auto-sync failed. Your pasted text is preserved.</span>
+    <button type="button" class="btn-secondary btn-sm" onclick="copyAndOpenAI()">
+      Copy Prompt &amp; Open AI
+    </button>
+  `;
+}
+
+function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } = {}) {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prof = state.profile;
   const ballLines = state.balls.map(b => {
@@ -1266,6 +1334,18 @@ function buildPatternSyncPrompt() {
     ? 'For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance (e.g. "Index slight spread, pinky tucked, steady off-hand support").'
     : 'For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").';
 
+  const schemaObj = {
+    ...(includeBalls ? { balls: [{ id: "b1", name: "Official Name", cover: "Coverstock", specs: "RG • Diff", colors: ["#hex1", "#hex2", "#hex3"] }] } : {}),
+    ...(includePattern ? { pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" } } : {}),
+    recs: {
+      fresh: [["b1", "<feet>", "<target>", "<finger/grip>", "<hand release>", "<clock set>", "<tip>"]],
+      transition: [],
+      burn: [],
+      carrydown: [],
+      crankers: []
+    }
+  };
+
   return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
 
 Bowler: ${prof.hand} ${prof.style}, ${prof.speed} mph, ${prof.rev} RPM${prof.pap ? `, PAP ${prof.pap}` : ""}
@@ -1275,22 +1355,32 @@ ${ballLines}${fbSection}
 
 Rules:
 1. Standardize names & center format: Auto-spellcheck ball and oil-pattern names. If a bowling center is included (e.g., "stone street AMF woodstock" or "stone street delk bowlero"), format "name" as "Pattern Name - Center Name" (e.g., "Stone Street - AMF Woodstock").
-2. Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).
-3. Format pattern specs: Return "specs" as a pipe-separated breakdown with forward/reverse volume split, ratio, and lane-surface behavior (e.g., "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"). ZERO addresses, phone numbers, or venue contact info.
+2. ${includeBalls ? 'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).' : 'Arsenal specs are already enriched; omit the "balls" key unless a ball needs correction.'}
+3. ${includePattern ? 'Format pattern specs: Return "specs" as a pipe-separated breakdown with forward/reverse volume split, ratio, and lane-surface behavior (e.g., "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"). ZERO addresses, phone numbers, or venue contact info.' : 'Pattern specs are already enriched; omit the "pattern" key unless correction is needed.'}
 4. Honor data-integrity flags: Respect normalized flags passed in the prompt—flag impossible specs (such as differential > 0.060) as unverified instead of treating them as valid physics, and tag missing/blank layouts as "layout_unknown" rather than assuming a tuned layout.
 5. Match & rank by physics hierarchy: Match lane oil (volume, length, transition) and bowler profile (hand, style, speed/rev balance, PAP, feedback) first; within each condition, differentiate by (a) RG and differential, (b) ball weight, and (c) pin position/layout notes as tie-breakers.
 6. Scope & tuple contract: Follow ${countRule} as the overall ceiling while returning up to 3 distinct, non-redundant options per condition (fresh, transition, burn, carrydown)—or 3 lines for a 1-ball bag—including a bailout/control option on volatile transition. Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","handSetClock","proTip"]. ${gripRule}
+7. Do not include unescaped double quotes inside string values.
 
 Exact JSON Schema:
-{"balls":[{"id":"b1","name":"Official Name","cover":"Coverstock","specs":"RG • Diff","colors":["#hex1","#hex2","#hex3"]}],"pattern":{"id":"${pat.id}","name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"},"recs":{"fresh":[["b1","<feet>","<target>","<finger/grip>","<hand release>","<clock set>","<tip>"]],"transition":[],"burn":[],"carrydown":[],"crankers":[]}}`;
+${JSON.stringify(schemaObj)}`;
 }
 
 function copyPromptOnly() {
-  copyText(buildPatternSyncPrompt(), "Prompt copied to clipboard");
+  const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  const prompt = buildPatternSyncPrompt({
+    includeBalls: state.balls.some(b => !isBallEnriched(b)),
+    includePattern: !isPatternEnriched(pat)
+  });
+  copyText(prompt, "Prompt copied to clipboard");
 }
 
 function copyAndOpenAI(provider) {
-  const prompt = buildPatternSyncPrompt();
+  const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  const prompt = buildPatternSyncPrompt({
+    includeBalls: state.balls.some(b => !isBallEnriched(b)),
+    includePattern: !isPatternEnriched(pat)
+  });
   state.activeTab = "sync";
   saveState();
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1321,29 +1411,6 @@ function setCachedByokModel(model) {
   } catch (_) {}
 }
 
-async function discoverFlashModel(key) {
-  try {
-    const res = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models",
-      { headers: { "x-goog-api-key": key } }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const candidates = (data.models || [])
-      .filter(m =>
-        Array.isArray(m.supportedGenerationMethods) &&
-        m.supportedGenerationMethods.includes("generateContent")
-      )
-      .map(m => String(m.name || "").replace(/^models\//, ""))
-      .filter(name => name && !/(live|audio|image|tts|embedding|imagen|veo|aqa)/i.test(name));
-
-    const preferred = candidates.find(name => /flash/i.test(name) && !/(preview|exp)/i.test(name));
-    return preferred || candidates.find(name => /flash/i.test(name)) || candidates[0] || null;
-  } catch (_) {
-    return null;
-  }
-}
-
 async function fetchWithTimeout(url, options, timeoutMs = BYOK_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(
@@ -1357,143 +1424,353 @@ async function fetchWithTimeout(url, options, timeoutMs = BYOK_TIMEOUT_MS) {
   }
 }
 
-async function runByokAutoSync() {
-  const key = (localStorage.getItem(BYOK_KEY) || "").trim();
-  if (!key) return showToast("Save a Gemini API key in Profile first");
-  const btn = document.getElementById("byokAutoSyncBtn");
-  const prevLabel = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = "Finding active model...";
+async function callGeminiJsonOnce(model, key, prompt, inlineImage = null, timeoutMs = BYOK_TIMEOUT_MS) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const parts = [{ text: prompt }];
+  if (inlineImage?.data && inlineImage?.mimeType) {
+    parts.push({ inline_data: { mime_type: inlineImage.mimeType, data: inlineImage.data } });
+  }
 
   const payload = JSON.stringify({
-    contents: [{ parts: [{ text: buildPatternSyncPrompt() }] }],
+    contents: [{ parts }],
     generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
   });
 
-  let lastError = null;
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: payload
+    },
+    timeoutMs
+  );
+
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.error?.message) detail = `${res.status}: ${errJson.error.message}`;
+    } catch (_) {}
+    const err = new Error(`${model} -> ${detail}`);
+    err.status = res.status;
+    err.retryable = isTransientHttpError(res.status);
+    throw err;
+  }
+
+  const data = await res.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  if (!rawText) {
+    const err = new Error(`${model} -> Empty response`);
+    err.retryable = false;
+    throw err;
+  }
+
+  const cleaned = sliceRootJSON(rawText);
+  if (!cleaned) {
+    const err = new Error(`${model} -> No JSON object found`);
+    err.retryable = false;
+    err.rawText = rawText;
+    throw err;
+  }
 
   try {
-    const cached = getCachedByokModel();
-    const discovered = cached ? null : await discoverFlashModel(key);
-    const candidates = Array.from(new Set([cached, discovered, ...BYOK_MODELS].filter(Boolean)));
+    return { parsed: JSON.parse(cleaned), rawText };
+  } catch (parseErr) {
+    const err = new Error(`${model} -> Invalid JSON: ${parseErr.message}`);
+    err.retryable = false;
+    err.rawText = rawText;
+    throw err;
+  }
+}
 
-    for (const model of candidates) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        btn.textContent = attempt === 0 ? `Syncing (${model})...` : `Retrying (${model})...`;
-        const res = await fetchWithTimeout(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-            body: payload
-          }
-        );
+async function callGeminiJsonWithRetry(prompt, inlineImage = null, { requireKey = false, onAttempt = null } = {}) {
+  const key = (localStorage.getItem(BYOK_KEY) || "").trim();
+  if (!key) {
+    if (requireKey) throw new Error("Missing Gemini API key.");
+    return null;
+  }
 
-        if (res.ok) {
-          const data = await res.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          if (!rawText) throw new Error(`${model} -> Empty response`);
-          const inputEl = document.getElementById("aiJsonInput");
-          if (inputEl) inputEl.value = rawText;
-          if (applyAIJson()) {
-            setCachedByokModel(model);
-            return;
-          }
-          throw new Error(`${model} -> Invalid JSON response`);
-        }
+  const model = getCachedByokModel() || BYOK_DEFAULT_MODEL;
+  let lastErr = null;
 
-        let detail = `HTTP ${res.status}`;
-        try {
-          const errJson = await res.json();
-          if (errJson?.error?.message) detail = `${res.status}: ${errJson.error.message}`;
-        } catch (_) {}
-        lastError = new Error(`${model} -> ${detail}`);
+  for (let attempt = 0; attempt < BYOK_MAX_ATTEMPTS; attempt++) {
+    if (typeof onAttempt === "function") onAttempt(attempt, model);
+    try {
+      const out = await callGeminiJsonOnce(model, key, prompt, inlineImage);
+      setCachedByokModel(model);
+      return out;
+    } catch (err) {
+      lastErr = err;
+      const status = err?.status;
 
-        if (res.status === 404) break;
-        if ((res.status === 429 || res.status === 503) && attempt === 0) {
-          await new Promise(r => setTimeout(r, 400));
-          continue;
-        }
-        break;
+      // Never retry 400 (bad request/schema) or 401/403 (auth/key)
+      if (status === 400 || status === 401 || status === 403) {
+        throw err;
+      }
+
+      const canRetry = err?.retryable || isTransientNetworkError(err);
+      if (!canRetry || attempt === BYOK_MAX_ATTEMPTS - 1) {
+        throw err;
+      }
+
+      await sleepWithJitter(attempt);
+    }
+  }
+
+  throw lastErr || new Error("BYOK request failed.");
+}
+
+async function enrichBallOnSave(ballId, { force = false } = {}) {
+  const ball = state.balls.find(b => b.id === ballId);
+  if (!ball || !(localStorage.getItem(BYOK_KEY) || "").trim()) return;
+  if (!force && isBallEnriched(ball)) return;
+
+  try {
+    const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}`;
+    const result = await callGeminiJsonWithRetry(prompt);
+    const data = result?.parsed;
+    const target = state.balls.find(b => b.id === ballId);
+    if (!target || !data) return;
+
+    if (data.name && (force || !target.name)) target.name = String(data.name).trim();
+    if (data.cover && (force || !target.cover || target.cover === "Unknown")) {
+      target.cover = String(data.cover).trim();
+    }
+    if (typeof data.specs === "string" && data.specs.trim() && (force || !target.specs)) {
+      const meta = normalizeBallSpecs({ specs: data.specs });
+      if (!meta.flags.includes("diff_exceeds_usbc_max")) target.specs = data.specs.trim();
+    }
+    if (Array.isArray(data.colors) && data.colors.length) {
+      const hexes = data.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+      if (hexes.length) {
+        target.colors = hexes;
+        if (!target.colorLocked) target.color = hexes[0];
       }
     }
 
-    throw lastError || new Error("No supported Gemini model returned 200 OK");
+    refreshAllMatrices();
+    saveState();
+    renderArsenal();
+    showToast(`Enriched ${target.name}`);
+  } catch (err) {
+    console.warn("Ball auto-enrich skipped:", err);
+  }
+}
+
+async function enrichPatternOnSave(patternId, { force = false } = {}) {
+  const pat = state.patterns.find(p => p.id === patternId);
+  if (!pat || !(localStorage.getItem(BYOK_KEY) || "").trim()) return;
+  if (!force && isPatternEnriched(pat)) return;
+
+  try {
+    const prompt = `Bowling oil pattern lookup for "${pat.name}". Return ONLY JSON: {"name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"}`;
+    const result = await callGeminiJsonWithRetry(prompt);
+    const data = result?.parsed;
+    const target = state.patterns.find(p => p.id === patternId);
+    if (!target || !data) return;
+
+    if (data.name && (force || !target.name)) target.name = String(data.name).trim();
+    if (data.specs && (force || !isPatternEnriched(target))) target.specs = String(data.specs).trim();
+
+    saveState();
+    renderArsenal();
+    renderStrategy();
+    showToast(`Enriched ${target.name}`);
+  } catch (err) {
+    console.warn("Pattern auto-enrich skipped:", err);
+  }
+}
+
+function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
+  let parsed = rawOrParsed;
+  if (typeof rawOrParsed === "string") {
+    const cleaned = sliceRootJSON(rawOrParsed);
+    if (!cleaned) return { ok: false, reason: "No JSON object found in response." };
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (err) {
+      return { ok: false, reason: `Invalid JSON: ${err.message}` };
+    }
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    return { ok: false, reason: "Payload root must be a JSON object." };
+  }
+  if (!targetPattern) {
+    return { ok: false, reason: "No active oil pattern selected." };
+  }
+
+  const recs = parsed.recs;
+  if (!recs || typeof recs !== "object") {
+    return { ok: false, reason: "Missing recs object." };
+  }
+
+  const validConditions = CONDITIONS.map(c => c.id).filter(
+    key => Array.isArray(recs[key]) && recs[key].length > 0
+  );
+  if (validConditions.length === 0) {
+    return { ok: false, reason: "No non-empty condition arrays in recs." };
+  }
+
+  if (parsed.balls !== undefined && !Array.isArray(parsed.balls)) {
+    return { ok: false, reason: "Malformed balls array." };
+  }
+
+  const normalizedRecs = {};
+  for (const key of validConditions) {
+    normalizedRecs[key] = recs[key].slice(0, 7);
+  }
+
+  const ballUpdates = [];
+  if (Array.isArray(parsed.balls)) {
+    for (const incoming of parsed.balls) {
+      if (!incoming || typeof incoming !== "object") continue;
+      const match = balls.find(
+        b => b.id === incoming.id ||
+          (incoming.name && b.name.toLowerCase() === String(incoming.name).trim().toLowerCase())
+      );
+      if (match) ballUpdates.push({ target: match, incoming });
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      parsed,
+      recs: normalizedRecs,
+      ballUpdates
+    }
+  };
+}
+
+function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } = {}) {
+  const { parsed, recs, ballUpdates } = checkData;
+  let unverifiedSpecCount = 0;
+
+  for (const { target, incoming } of ballUpdates) {
+    if (incoming.name) target.name = String(incoming.name).trim();
+    if (incoming.cover) target.cover = String(incoming.cover).trim();
+    if (typeof incoming.specs === "string" && incoming.specs.trim()) {
+      const incomingMeta = normalizeBallSpecs({ specs: incoming.specs });
+      if (!incomingMeta.flags.includes("diff_exceeds_usbc_max")) {
+        target.specs = incoming.specs.trim();
+      } else {
+        unverifiedSpecCount += 1;
+      }
+    }
+    if (Array.isArray(incoming.colors) && incoming.colors.length) {
+      target.colors = incoming.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
+      if (!target.colorLocked && target.colors[0]) target.color = target.colors[0];
+    }
+  }
+
+  if (parsed.pattern && typeof parsed.pattern === "object") {
+    if (parsed.pattern.name) targetPat.name = String(parsed.pattern.name).trim();
+    if (parsed.pattern.specs) targetPat.specs = String(parsed.pattern.specs).trim();
+  }
+
+  state.recs[targetPat.id] = { ...(state.recs[targetPat.id] || {}), ...recs };
+  state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
+  state.lastSyncedAt[targetPat.id] = Date.now();
+  state.activePatternId = targetPat.id;
+  state.selectedStrategySlotKey = null;
+
+  if (clearInput) {
+    const inputEl = document.getElementById("aiJsonInput");
+    if (inputEl) inputEl.value = "";
+  }
+
+  saveState();
+  switchTab("strategy");
+  showToast(
+    unverifiedSpecCount
+      ? `Synced ${targetPat.name} (${unverifiedSpecCount} unverified spec skipped)`
+      : `Synced & cached ${targetPat.name}!`
+  );
+}
+
+async function runByokAutoSync({ forceReenrich = false } = {}) {
+  const key = (localStorage.getItem(BYOK_KEY) || "").trim();
+  if (!key) {
+    renderByokFallbackAction();
+    return showToast("Save a Gemini API key in Profile first");
+  }
+
+  const targetPat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  if (!targetPat) return showToast("Select an oil pattern first");
+
+  const btn = document.getElementById("byokAutoSyncBtn");
+  const prevLabel = btn ? btn.textContent : "Auto-Sync Selected Pattern Now";
+  if (btn) btn.disabled = true;
+
+  const inputEl = document.getElementById("aiJsonInput");
+  const prompt = buildPatternSyncPrompt({
+    includeBalls: forceReenrich || state.balls.some(b => !isBallEnriched(b)),
+    includePattern: forceReenrich || !isPatternEnriched(targetPat)
+  });
+
+  try {
+    const result = await callGeminiJsonWithRetry(prompt, null, {
+      requireKey: true,
+      onAttempt: (attempt, model) => {
+        if (btn) btn.textContent = attempt === 0 ? `Syncing (${model})...` : `Retrying (${model})...`;
+      }
+    });
+
+    if (inputEl && result?.rawText) inputEl.value = result.rawText;
+
+    const check = validateAiPayload(result?.parsed, targetPat, state.balls);
+    if (!check.ok) {
+      renderByokFallbackAction();
+      showToast(`Sync rejected: ${check.reason}`);
+      return;
+    }
+
+    commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
   } catch (err) {
     console.error("BYOK Auto-Sync error:", err);
-    const isTimeout = err?.name === "AbortError" || err?.name === "TimeoutError";
-    const msg = isTimeout ? "Request timed out" : err.message;
+    if (err?.rawText && inputEl) inputEl.value = err.rawText;
+    renderByokFallbackAction();
+    const msg = err?.status === 401 || err?.status === 403
+      ? "Invalid API key (not retried)"
+      : err?.status === 400
+        ? "Bad request/schema (not retried)"
+        : (err?.name === "AbortError" || err?.name === "TimeoutError")
+          ? "Request timed out"
+          : (err?.message || "Auto-sync failed");
     showToast(`Auto-Sync failed: ${msg}`);
   } finally {
-    btn.disabled = false;
-    btn.textContent = prevLabel || "Auto-Sync Selected Pattern Now";
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevLabel || "Auto-Sync Selected Pattern Now";
+    }
   }
 }
 
 function applyAIJson() {
   const inputEl = document.getElementById("aiJsonInput");
   const raw = inputEl ? inputEl.value : "";
-  const cleaned = sliceRootJSON(raw);
-  if (!cleaned) {
-    showToast("No valid JSON found in pasted text");
+  const patIdMatch = (() => {
+    const cleaned = sliceRootJSON(raw);
+    if (!cleaned) return null;
+    try {
+      const obj = JSON.parse(cleaned);
+      return obj?.pattern?.id || state.activePatternId;
+    } catch (_) {
+      return state.activePatternId;
+    }
+  })();
+
+  const targetPat = state.patterns.find(p => p.id === patIdMatch) || state.patterns.find(p => p.id === state.activePatternId);
+  const check = validateAiPayload(raw, targetPat, state.balls);
+  if (!check.ok) {
+    renderByokFallbackAction();
+    showToast(`Could not apply JSON: ${check.reason}`);
     return false;
   }
 
-  let parsed;
-  try {
-    parsed = JSON.parse(cleaned);
-  } catch (e) {
-    showToast("Could not parse JSON — make sure full response was copied");
-    return false;
-  }
-
-  let unverifiedSpecCount = 0;
-
-  if (Array.isArray(parsed.balls)) {
-    parsed.balls.forEach(ub => {
-      const target = state.balls.find(b => b.id === ub.id) ||
-        state.balls.find(b => b.name.toLowerCase() === String(ub.name || "").toLowerCase());
-      if (!target) return;
-      if (ub.name) target.name = ub.name;
-      if (ub.cover) target.cover = ub.cover;
-      if (typeof ub.specs === "string" && ub.specs.trim()) {
-        const incomingMeta = normalizeBallSpecs({ specs: ub.specs });
-        if (!incomingMeta.flags.includes("diff_exceeds_usbc_max")) {
-          target.specs = ub.specs.trim();
-        } else {
-          unverifiedSpecCount += 1;
-        }
-      }
-      if (Array.isArray(ub.colors) && ub.colors.length) {
-        target.colors = ub.colors.filter(c => /^#[0-9a-fA-F]{6}$/.test(c));
-        if (!target.colorLocked && target.colors[0]) target.color = target.colors[0];
-      }
-    });
-  }
-
-  const patId = (parsed.pattern && parsed.pattern.id) || state.activePatternId;
-  const targetPat = state.patterns.find(p => p.id === patId) || state.patterns.find(p => p.id === state.activePatternId);
-  if (targetPat && parsed.pattern) {
-    if (parsed.pattern.name) targetPat.name = parsed.pattern.name;
-    if (parsed.pattern.specs) targetPat.specs = parsed.pattern.specs;
-  }
-
-  if (targetPat && parsed.recs && typeof parsed.recs === "object") {
-    state.recs[targetPat.id] = { ...(state.recs[targetPat.id] || {}), ...parsed.recs };
-    state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
-    state.lastSyncedAt[targetPat.id] = Date.now();
-    state.activePatternId = targetPat.id;
-    state.selectedStrategySlotKey = null;
-  }
-
-  if (inputEl) inputEl.value = "";
-  saveState();
-  switchTab("strategy");
-  showToast(
-    unverifiedSpecCount
-      ? `Synced ${targetPat?.name || "pattern"} (${unverifiedSpecCount} unverified spec skipped)`
-      : `Synced & cached ${targetPat ? targetPat.name : "pattern"}!`
-  );
+  commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
   return true;
 }
 
