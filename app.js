@@ -29,8 +29,8 @@ let refreshPatternIds = new Set();
 
 const SYNC_MODES = {
   pattern: {
-    label: "Oil Pattern",
-    busyLabel: "Syncing Pattern…",
+    label: "Game Plan Sync",
+    busyLabel: "Syncing Game Plan…",
     hint: "Fills missing ball/pattern specs and writes/overwrites strategy for the selected lane.",
     allowRecs: true,
     forceEnrich: false,
@@ -51,9 +51,9 @@ const SYNC_MODES = {
     buildPrompt: (pat) => buildArsenalSyncPrompt(pat)
   },
   strategy: {
-    label: "Strategy",
-    busyLabel: "Syncing Strategy…",
-    hint: "Updates 5-condition lines and session notes for the active center.",
+    label: "Strategy Update with Notes",
+    busyLabel: "Updating Strategy…",
+    hint: "Updates 5-condition lines using saved lane notes and shot feedback for the active center.",
     allowRecs: true,
     forceEnrich: false,
     landingTab: "strategy",
