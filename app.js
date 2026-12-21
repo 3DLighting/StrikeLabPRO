@@ -1635,7 +1635,7 @@ function syncArsenalFromPage() {
   if (hasKey) {
     runByokArsenalSync();
   } else {
-    copyText(buildArsenalSyncPrompt(), "Arsenal Sync prompt copied! Paste into AI, then paste JSON back here.");
+    copyText(buildArsenalSyncPrompt(), "AI-Refresh prompt copied! Paste into AI, then paste JSON back here.");
   }
 }
 
