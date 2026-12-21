@@ -2040,7 +2040,7 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
   };
 }
 
-unction commitValidatedAiPayload(
+function commitValidatedAiPayload(
   checkData,
   targetPat,
   { clearInput = false, forceEnrich = false, allowRecs = true } = {}
