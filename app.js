@@ -23,11 +23,13 @@ const SYNC_PHRASES = [
 let byokSyncInFlight = false;
 let syncPhraseTimer = null;
 let syncPhraseIndex = 0;
-let activeSyncMode = "pattern"; // "pattern" | "strategy" | "arsenal"
+let activeSyncMode = "pattern"; // "pattern" | "arsenal" | "strategy"
+let refreshBallIds = new Set();
+let refreshPatternIds = new Set();
 
 const SYNC_MODES = {
   pattern: {
-    label: "Oil Pattern Sync",
+    label: "Oil Pattern",
     busyLabel: "Syncing Pattern…",
     hint: "Fills missing ball/pattern specs and writes/overwrites strategy for the selected lane.",
     allowRecs: true,
@@ -39,10 +41,19 @@ const SYNC_MODES = {
         includePattern: patternNeedsLookup(pat)
       })
   },
+  arsenal: {
+    label: "Arsenal & Pattern Refresh",
+    busyLabel: "Refreshing Arsenal…",
+    hint: "Refreshes selected balls and oil patterns without overwriting cached strategy.",
+    allowRecs: false,
+    forceEnrich: true,
+    landingTab: "arsenal",
+    buildPrompt: (pat) => buildArsenalSyncPrompt(pat)
+  },
   strategy: {
-    label: "Strategy Only",
+    label: "Strategy",
     busyLabel: "Syncing Strategy…",
-    hint: "Updates 5-condition lines and session feedback without changing ball/pattern metadata.",
+    hint: "Updates 5-condition lines and session notes for the active center.",
     allowRecs: true,
     forceEnrich: false,
     landingTab: "strategy",
@@ -51,15 +62,6 @@ const SYNC_MODES = {
         includeBalls: false,
         includePattern: false
       })
-  },
-  arsenal: {
-    label: "Arsenal & Pattern Refresh",
-    busyLabel: "Refreshing Arsenal…",
-    hint: "Overwrites ball names/cover/specs/palettes and oil pattern specs without touching cached strategy.",
-    allowRecs: false,
-    forceEnrich: true,
-    landingTab: "arsenal",
-    buildPrompt: () => buildArsenalSyncPrompt()
   }
 };
 
@@ -70,7 +72,49 @@ function getSyncModeConfig(mode = activeSyncMode) {
 function setSyncMode(mode) {
   if (!SYNC_MODES[mode]) return;
   activeSyncMode = mode;
+  if (mode === "arsenal") {
+    ensureRefreshSelections();
+  }
   renderSync();
+}
+
+function ensureRefreshSelections() {
+  const activePat = state.patterns.find((p) => p.id === state.activePatternId) || state.patterns[0];
+  if (!refreshBallIds.size) {
+    refreshBallIds = new Set(state.balls.map((b) => b.id));
+  }
+  if (!refreshPatternIds.size && activePat) {
+    refreshPatternIds = new Set([activePat.id]);
+  }
+}
+
+function openSyncWithMode(mode, { selectAllArsenal = false, ballId = null, patternId = null } = {}) {
+  activeSyncMode = SYNC_MODES[mode] ? mode : "pattern";
+  if (patternId && state.patterns.some((p) => p.id === patternId)) {
+    state.activePatternId = patternId;
+  }
+  if (ballId && state.balls.some((b) => b.id === ballId)) {
+    state.selectedBallId = ballId;
+  }
+  if (activeSyncMode === "arsenal") {
+    refreshBallIds = new Set(
+      selectAllArsenal
+        ? state.balls.map((b) => b.id)
+        : [ballId || state.selectedBallId || state.balls[0]?.id].filter(Boolean)
+    );
+    refreshPatternIds = new Set(
+      selectAllArsenal
+        ? state.patterns.map((p) => p.id)
+        : [patternId || state.activePatternId || state.patterns[0]?.id].filter(Boolean)
+    );
+  }
+  switchTab("sync");
+}
+
+function toggleRefreshSelection(kind, id, checked) {
+  const set = kind === "ball" ? refreshBallIds : refreshPatternIds;
+  if (checked) set.add(id);
+  else set.delete(id);
 }
 
 function getPromptForCurrentMode(pat) {
@@ -1164,6 +1208,7 @@ function deleteBall() {
   const ball = state.balls.find(b => b.id === id);
   if (!confirm(`Delete "${ball ? ball.name : "this ball"}"?`)) return;
   state.balls = state.balls.filter(b => b.id !== id);
+  refreshBallIds.delete(id);
   if (state.selectedBallId === id) {
     state.selectedBallId = state.balls[0].id;
     state.selectedStrategySlotKey = null;
@@ -1243,6 +1288,7 @@ function deletePattern() {
   const pat = state.patterns.find(p => p.id === id);
   if (!confirm(`Delete "${pat ? pat.name : "this pattern"}"?`)) return;
   state.patterns = state.patterns.filter(p => p.id !== id);
+  refreshPatternIds.delete(id);
   ["recs", "matrices", "lastSyncedAt", "shotEvents", "notes", "feedback"].forEach(k => delete state[k][id]);
   if (state.activePatternId === id) state.activePatternId = state.patterns[0].id;
   saveState();
@@ -1274,7 +1320,7 @@ function renderStrategy() {
 
   const activePat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   document.getElementById("activePatternSpecs").textContent = activePat
-    ? (activePat.specs || "Tap AI Sync to fetch lane telemetry & game plans.")
+    ? (activePat.specs || "Tap Sync to fetch lane telemetry & game plans.")
     : "";
 
   const condPills = document.getElementById("strategyCondPills");
@@ -1309,7 +1355,7 @@ function renderStrategy() {
   const fallbackGrip = getDefaultFingerGrip(state.profile.style);
 
   if (!rows.length) {
-    cardsEl.innerHTML = `<div class="card"><h3 class="card-title" style="font-size:18px;">No Synced Plan for ${escapeHtml(activePat ? activePat.name : "Pattern")} Yet</h3><p class="card-sub">Open AI Sync to generate tailored board lines, hand positions, and ball rankings for this pattern.</p><button type="button" class="btn btn-primary" onclick="switchTab('sync')">Go to AI Sync</button></div>`;
+    cardsEl.innerHTML = `<div class="card"><h3 class="card-title" style="font-size:18px;">No Synced Plan for ${escapeHtml(activePat ? activePat.name : "Pattern")} Yet</h3><p class="card-sub">Open Sync to generate tailored board lines, hand positions, and ball rankings for this pattern.</p><button type="button" class="btn btn-primary" onclick="openSyncWithMode('pattern')">Go to Sync</button></div>`;
     return;
   }
 
@@ -1469,8 +1515,7 @@ function clearPatternFeedback() {
 
 function syncStrategyFromFeedback() {
   const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
-  activeSyncMode = "strategy";
-  switchTab("sync");
+  openSyncWithMode("strategy", { patternId: state.activePatternId });
   if (hasKey) {
     runByokAutoSync();
   } else {
@@ -1481,6 +1526,46 @@ function syncStrategyFromFeedback() {
 // ============================================================================
 // AI SYNC, ENRICHMENT & SUPPORT
 // ============================================================================
+function renderSyncSubmenus(activePat) {
+  const isPattern = activeSyncMode === "pattern";
+  const isArsenal = activeSyncMode === "arsenal";
+  const isStrategy = activeSyncMode === "strategy";
+
+  const subPattern = document.getElementById("syncSubPattern");
+  const subArsenal = document.getElementById("syncSubArsenal");
+  const subStrategy = document.getElementById("syncSubStrategy");
+
+  if (subPattern) subPattern.style.display = isPattern ? "block" : "none";
+  if (subArsenal) subArsenal.style.display = isArsenal ? "block" : "none";
+  if (subStrategy) subStrategy.style.display = isStrategy ? "block" : "none";
+
+  const centerLabel = document.getElementById("syncActiveCenterLabel");
+  if (centerLabel) centerLabel.textContent = activePat ? activePat.name : "None";
+
+  if (!isArsenal) return;
+  ensureRefreshSelections();
+
+  const ballBox = document.getElementById("refreshBallChecklist");
+  if (ballBox) {
+    ballBox.innerHTML = state.balls.map(b => `
+      <label class="check-row">
+        <input type="checkbox" ${refreshBallIds.has(b.id) ? "checked" : ""} onchange="toggleRefreshSelection('ball','${escapeHtml(b.id)}',this.checked)" />
+        <span>${escapeHtml(b.name)} (${escapeHtml(b.weight)})</span>
+      </label>
+    `).join("");
+  }
+
+  const patBox = document.getElementById("refreshPatternChecklist");
+  if (patBox) {
+    patBox.innerHTML = state.patterns.map(p => `
+      <label class="check-row">
+        <input type="checkbox" ${refreshPatternIds.has(p.id) ? "checked" : ""} onchange="toggleRefreshSelection('pattern','${escapeHtml(p.id)}',this.checked)" />
+        <span>${escapeHtml(p.name)}</span>
+      </label>
+    `).join("");
+  }
+}
+
 function renderSync() {
   const sel = document.getElementById("syncPatternSelect");
   if (sel) {
@@ -1500,7 +1585,9 @@ function renderSync() {
   const hintEl = document.getElementById("syncModeHint");
   if (hintEl) hintEl.textContent = getSyncModeConfig().hint;
 
-  const activePat = state.patterns.find(p => p.id === state.activePatternId);
+  const activePat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  renderSyncSubmenus(activePat);
+
   const badge = document.getElementById("syncStatusBadge");
   if (badge) badge.textContent = activePat && state.recs[activePat.id] ? "Synced & Cached Offline" : "Needs Sync";
 
@@ -1599,7 +1686,7 @@ function setSyncBusyUi(busy, message = "") {
 
   if (btn) {
     if (!btn.dataset.origLabel) {
-      btn.dataset.origLabel = btn.textContent?.trim() || "Auto-Sync Selected Pattern Now";
+      btn.dataset.origLabel = btn.textContent?.trim() || "Auto-Sync Now";
     }
     btn.disabled = Boolean(busy);
     btn.setAttribute("aria-busy", busy ? "true" : "false");
@@ -1659,29 +1746,47 @@ function renderByokFallbackAction(containerId = "aiSyncStatus") {
   `;
 }
 
-function buildArsenalSyncPrompt() {
-  const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  const ballLines = state.balls.map(b => {
+function buildArsenalSyncPrompt(activePat = null) {
+  ensureRefreshSelections();
+  const pat = activePat || state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  const selectedBalls = state.balls.filter(b => refreshBallIds.has(b.id));
+  const selectedPatterns = state.patterns.filter(p => refreshPatternIds.has(p.id));
+
+  const ballList = selectedBalls.length ? selectedBalls : state.balls;
+  const patternList = selectedPatterns.length ? selectedPatterns : (pat ? [pat] : []);
+
+  const ballLines = ballList.map(b => {
     const prov = getBallProvenance(b);
     return `- id:"${b.id}", name:"${b.name}", weight:"${b.weight}", cover:"${b.cover || "unknown"}", specs:"${b.specs || "unknown"}", source:"${prov.source || "none"}"`;
   }).join("\n");
 
+  const patternLines = patternList.map(p => {
+    const prov = getPatternProvenance(p);
+    return `- id:"${p.id}", name:"${p.name}", currentSpecs:"${p.specs || "lookup"}", source:"${prov.source || "none"}"`;
+  }).join("\n");
+
   const schemaObj = {
     balls: [{ id: "b1", name: "Official Name", cover: "Coverstock", specs: "RG • Diff • Sym/Asym", colors: ["#hex1", "#hex2", "#hex3"] }],
-    pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" }
+    patterns: patternList.map(p => ({
+      id: p.id,
+      name: "Official Pattern Name",
+      specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"
+    })),
+    pattern: pat ? { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" } : undefined
   };
 
   return `You are an expert USBC bowling equipment and oil pattern specialist. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
 
-Target Oil Pattern: id="${pat.id}", name="${pat.name}", currentSpecs="${pat.specs || "lookup"}"
-Arsenal:
+Selected Oil Patterns to Refresh:
+${patternLines}
+Selected Balls to Refresh:
 ${ballLines}
 
 Rules:
 1. No unescaped double quotes inside string values.
 2. Enrich cover & specs: Return official ball name, coverstock, and specs ("RG • Diff • Sym/Asym") for every ball listed.
 3. Enrich palette: Return a 3-hex coverstock/logo palette in "colors" (prioritize distinct logo/accent colors first—do NOT return 3 black/near-black shades).
-4. Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" (no addresses, phone numbers, or venue contact info).
+4. Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" (no addresses, phone numbers, or venue contact info) for every pattern listed in "patterns" (and mirror active pattern in "pattern").
 5. Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included, format as "Pattern Name - Center Name".
 
 Exact JSON Schema:
@@ -1690,12 +1795,12 @@ ${JSON.stringify(schemaObj)}`;
 
 function syncArsenalFromPage() {
   const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
-  activeSyncMode = "arsenal";
-  switchTab("sync");
+  openSyncWithMode("arsenal", { selectAllArsenal: true, ballId: state.selectedBallId, patternId: state.activePatternId });
   if (hasKey) {
     runByokArsenalSync();
   } else {
-    copyText(buildArsenalSyncPrompt(), "Arsenal & Pattern Refresh prompt copied! Paste into AI, then paste JSON back here.");
+    const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+    copyText(buildArsenalSyncPrompt(pat), "Arsenal & Pattern Refresh prompt copied! Paste into AI, then paste JSON back here.");
   }
 }
 
@@ -1742,7 +1847,9 @@ async function runByokSync(mode = activeSyncMode) {
       clearInput: true,
       forceEnrich: cfg.forceEnrich,
       allowRecs: cfg.allowRecs,
-      landingTab: cfg.landingTab
+      landingTab: cfg.landingTab,
+      allowedBallIds: mode === "arsenal" ? refreshBallIds : null,
+      allowedPatternIds: mode === "arsenal" ? refreshPatternIds : null
     });
     setSyncBusyUi(false);
   } catch (err) {
@@ -2091,8 +2198,25 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
     }
   }
 
-  const hasPatternUpdate = Boolean(parsed.pattern && typeof parsed.pattern === "object");
-  if (validConditions.length === 0 && ballUpdates.length === 0 && !hasPatternUpdate) {
+  const patternUpdates = [];
+  if (Array.isArray(parsed.patterns)) {
+    for (const incoming of parsed.patterns) {
+      if (!incoming || typeof incoming !== "object") continue;
+      const match = state.patterns.find(
+        p => p.id === incoming.id ||
+          (incoming.name && p.name.toLowerCase() === String(incoming.name).trim().toLowerCase())
+      );
+      if (match) patternUpdates.push({ target: match, incoming });
+    }
+  }
+  if (parsed.pattern && typeof parsed.pattern === "object") {
+    const match = state.patterns.find(p => p.id === parsed.pattern.id) || targetPattern;
+    if (match && !patternUpdates.some(u => u.target.id === match.id)) {
+      patternUpdates.push({ target: match, incoming: parsed.pattern });
+    }
+  }
+
+  if (validConditions.length === 0 && ballUpdates.length === 0 && patternUpdates.length === 0) {
     return { ok: false, reason: "No strategy recs, balls, or pattern updates found." };
   }
 
@@ -2102,7 +2226,8 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
       parsed,
       recs: normalizedRecs,
       hasRecs: validConditions.length > 0,
-      ballUpdates
+      ballUpdates,
+      patternUpdates
     }
   };
 }
@@ -2110,15 +2235,23 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
 function commitValidatedAiPayload(
   checkData,
   targetPat,
-  { clearInput = false, forceEnrich = false, allowRecs = true, landingTab = null } = {}
+  {
+    clearInput = false,
+    forceEnrich = false,
+    allowRecs = true,
+    landingTab = null,
+    allowedBallIds = null,
+    allowedPatternIds = null
+  } = {}
 ) {
-  const { parsed, recs, hasRecs: payloadHasRecs, ballUpdates } = checkData;
+  const { recs, hasRecs: payloadHasRecs, ballUpdates, patternUpdates = [] } = checkData;
   const hasRecs = allowRecs && payloadHasRecs;
   let unverifiedSpecCount = 0;
   let updatedBallsCount = 0;
-  let updatedPattern = false;
+  let updatedPatternsCount = 0;
 
   for (const { target, incoming } of ballUpdates) {
+    if (allowedBallIds && allowedBallIds.size && !allowedBallIds.has(target.id)) continue;
     const beforeName = target.name;
     const beforeCover = target.cover;
     const beforeSpecs = target.specs;
@@ -2137,20 +2270,21 @@ function commitValidatedAiPayload(
     }
   }
 
-  if (parsed.pattern && typeof parsed.pattern === "object") {
+  for (const { target, incoming } of patternUpdates) {
+    if (allowedPatternIds && allowedPatternIds.size && !allowedPatternIds.has(target.id)) continue;
     let patApplied = false;
-    if (parsed.pattern.name && (forceEnrich || !targetPat.name)) {
-      targetPat.name = String(parsed.pattern.name).trim();
+    if (incoming.name && (forceEnrich || !target.name)) {
+      target.name = String(incoming.name).trim();
       patApplied = true;
     }
-    if (parsed.pattern.specs && (forceEnrich || patternNeedsLookup(targetPat))) {
-      targetPat.specs = String(parsed.pattern.specs).trim();
+    if (incoming.specs && (forceEnrich || patternNeedsLookup(target))) {
+      target.specs = String(incoming.specs).trim();
       patApplied = true;
     }
     if (patApplied) {
-      targetPat.enrichmentSource = "ai";
-      targetPat.enrichedAt = Date.now();
-      updatedPattern = true;
+      target.enrichmentSource = "ai";
+      target.enrichedAt = Date.now();
+      updatedPatternsCount += 1;
     }
   }
 
@@ -2179,7 +2313,10 @@ function commitValidatedAiPayload(
         : `Synced & cached ${targetPat.name}!`
     );
   } else {
-    const summary = `${updatedBallsCount} ball${updatedBallsCount === 1 ? "" : "s"}${updatedPattern ? " + pattern" : ""}`;
+    const parts = [];
+    if (updatedBallsCount) parts.push(`${updatedBallsCount} ball${updatedBallsCount === 1 ? "" : "s"}`);
+    if (updatedPatternsCount) parts.push(`${updatedPatternsCount} pattern${updatedPatternsCount === 1 ? "" : "s"}`);
+    const summary = parts.length ? parts.join(" + ") : "selections";
     showToast(
       unverifiedSpecCount
         ? `Refresh updated ${summary} (${unverifiedSpecCount} unverified spec skipped)`
@@ -2196,7 +2333,7 @@ function applyAIJson() {
     if (!cleaned) return null;
     try {
       const obj = JSON.parse(cleaned);
-      return obj?.pattern?.id || state.activePatternId;
+      return obj?.pattern?.id || obj?.patterns?.[0]?.id || state.activePatternId;
     } catch (_) {
       return state.activePatternId;
     }
@@ -2215,7 +2352,9 @@ function applyAIJson() {
     clearInput: true,
     forceEnrich: cfg.forceEnrich,
     allowRecs: cfg.allowRecs,
-    landingTab: cfg.landingTab
+    landingTab: cfg.landingTab,
+    allowedBallIds: activeSyncMode === "arsenal" ? refreshBallIds : null,
+    allowedPatternIds: activeSyncMode === "arsenal" ? refreshPatternIds : null
   });
   return true;
 }
