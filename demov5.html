@@ -129,10 +129,17 @@
         </div>
         <p class="card-sub">Syncs 1 oil pattern at a time against your bag, auto-fills new ball specs/colors &amp; concise lane telemetry, and saves offline.</p>
 
-        <div class="field">
-          <label for="syncPatternSelect">1. Select Oil Pattern to Sync</label>
-          <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
-        </div>
+<div class="field">
+  <label for="syncPatternSelect">1. Select Oil Pattern to Sync</label>
+  <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
+  <label class="field-label" for="syncModeSelect" style="margin-top:10px;">Sync Type</label>
+  <select id="syncModeSelect" class="select" onchange="setSyncMode(this.value)">
+    <option value="pattern">Oil Pattern Sync</option>
+    <option value="strategy">Strategy Only</option>
+    <option value="arsenal">Arsenal &amp; Pattern Refresh</option>
+  </select>
+  <p id="syncModeHint" class="card-sub" style="margin-top:6px;"></p>
+</div>
 
         <!-- Optional 1-Tap BYOK Button (shown when key is saved) -->
         <div id="byokSyncWrap" style="display:none;margin-bottom:12px;">
