@@ -11,7 +11,18 @@ const BYOK_TEMPERATURE = 0.1;
 const BYOK_MODEL_CACHE_KEY = "strikelab_byok_model_cache";
 const BYOK_MODEL_TTL_MS = 24 * 60 * 60 * 1000;
 
+const SYNC_PHRASES = [
+  "Dialing in your arsenal…",
+  "Reading the lane…",
+  "Checking the oil chart…",
+  "Mapping the break point…",
+  "Racking ’em up…",
+  "Finding the pocket…"
+];
+
 let byokSyncInFlight = false;
+let syncPhraseTimer = null;
+let syncPhraseIndex = 0;
 
 const DEFAULT_STATE = {
   schemaVersion: SCHEMA_VERSION,
@@ -94,9 +105,6 @@ const SUPPORT_LINKS = {
   cashappUrl: "https://cash.app/$3DLighting"
 };
 
-// ============================================================================
-// PURE HELPERS, SPECS & PHYSICS ENGINE
-// ============================================================================
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -214,21 +222,16 @@ function formatBoard(num, isLH) {
   return `${clamped} (${side})`;
 }
 
-// Provenance helpers (replaces needsEnrich flags)
 function getBallProvenance(ball) {
   if (!ball) return { source: null, enrichedAt: null };
-  if (ball.enrichmentSource) {
-    return { source: ball.enrichmentSource, enrichedAt: ball.enrichedAt || null };
-  }
+  if (ball.enrichmentSource) return { source: ball.enrichmentSource, enrichedAt: ball.enrichedAt || null };
   const hasData = Boolean(ball.cover || ball.specs);
   return { source: hasData ? "default" : null, enrichedAt: null };
 }
 
 function getPatternProvenance(pattern) {
   if (!pattern) return { source: null, enrichedAt: null };
-  if (pattern.enrichmentSource) {
-    return { source: pattern.enrichmentSource, enrichedAt: pattern.enrichedAt || null };
-  }
+  if (pattern.enrichmentSource) return { source: pattern.enrichmentSource, enrichedAt: pattern.enrichedAt || null };
   const specs = String(pattern.specs || "").trim();
   const hasData = specs.length >= 12 && !/pending|unknown/i.test(specs);
   return { source: hasData ? "default" : null, enrichedAt: null };
@@ -249,18 +252,13 @@ function patternNeedsLookup(pattern) {
   return prov.source === null || specs.length < 12 || /pending|unknown/i.test(specs);
 }
 
-// Axis rotation (-30° to 45°) for AI + hardcoded clock-hand display
 function normalizeAxisRotation(rawVal, fallback = 15) {
   if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
     return Math.max(-30, Math.min(45, Math.round(rawVal / 5) * 5));
   }
   const str = String(rawVal ?? "").trim();
   if (!str) return fallback;
-
-  if (/\bthumb\b|watch\s*face|axis\s*tilt/i.test(str)) {
-    return fallback;
-  }
-
+  if (/\bthumb\b|watch\s*face|axis\s*tilt/i.test(str)) return fallback;
   const clockMatch = str.match(/\b(\d{1,2}):(\d{2})\b/);
   if (clockMatch) {
     const h = parseInt(clockMatch[1], 10);
@@ -268,7 +266,6 @@ function normalizeAxisRotation(rawVal, fallback = 15) {
     if (h === 5 || h === 7) return 30;
     if (h === 4 || h === 8) return 45;
   }
-
   const numMatch = str.match(/-?\d+(?:\.\d+)?/);
   if (!numMatch) return fallback;
   const deg = parseFloat(numMatch[0]);
@@ -279,7 +276,6 @@ function normalizeAxisRotation(rawVal, fallback = 15) {
 function axisDegToClockDisplay(deg, hand = "RH") {
   const d = normalizeAxisRotation(deg, 15);
   const isLH = hand === "LH";
-
   if (d <= -20) return isLH ? "5:00" : "7:00";
   if (d < 0)    return isLH ? "5:30" : "6:30";
   if (d <= 10)  return "6:00";
@@ -288,58 +284,19 @@ function axisDegToClockDisplay(deg, hand = "RH") {
   return isLH ? "7:30" : "4:30";
 }
 
-function normalizeHandClock(rawClock, style = "Tweener", fallback = "6:00") {
-  const safeFallback = fallback || "6:00";
-  const text = String(rawClock ?? "").trim();
-  if (!text) return safeFallback;
-
-  if (/\bthumb\b|watch\s*face|axis\s*tilt/i.test(text)) {
-    return safeFallback;
-  }
-
-  const match = text.match(/\b(\d{1,2}):(\d{2})\b/);
-  if (!match) {
-    const deg = normalizeAxisRotation(text, NaN);
-    return Number.isFinite(deg) ? axisDegToClockDisplay(deg, state.profile.hand) : safeFallback;
-  }
-
-  const hour = parseInt(match[1], 10);
-  const mins = parseInt(match[2], 10);
-  if (mins < 0 || mins > 59) return safeFallback;
-
-  const isWideStyle = style === "Two-Handed" || style === "Cranker";
-  const minutes = hour * 60 + mins;
-
-  // 1-handers: 4:00 (240) to 7:00 (420)
-  // Two-Handed / Cranker: 3:30 (210) to 8:30 (510)
-  const minAllowed = isWideStyle ? 210 : 240;
-  const maxAllowed = isWideStyle ? 510 : 420;
-
-  if (minutes < minAllowed || minutes > maxAllowed) {
-    return safeFallback;
-  }
-
-  return `${hour}:${String(mins).padStart(2, "0")}`;
-}
-
 function canonicalizeRecRow(row, profile = {}) {
   if (!Array.isArray(row)) return row;
   const isLH = profile.hand === "LH";
   const style = profile.style || "Tweener";
   const next = [...row];
-
   const feetNum = parseBoardNum(next[1], NaN);
   if (Number.isFinite(feetNum)) next[1] = formatBoard(feetNum, isLH);
-
   const targetNum = parseBoardNum(next[2], NaN);
   if (Number.isFinite(targetNum)) next[2] = formatBoard(targetNum, isLH);
-
   const grip = String(next[3] ?? "").trim();
   if (!grip) next[3] = getDefaultFingerGrip(style);
-
   const release = String(next[4] ?? "").trim();
   if (!release) next[4] = style === "Two-Handed" ? "Smooth/controlled" : "Behind ball";
-
   next[5] = normalizeAxisRotation(next[5], style === "Two-Handed" || style === "Cranker" ? 30 : 15);
   next[6] = String(next[6] ?? "").trim() || "Keep tempo smooth through the release.";
   return next;
@@ -349,12 +306,10 @@ function pickSwapBall(currentBall, direction, balls) {
   const others = balls.filter(b => b.id !== currentBall.id);
   if (!others.length) return null;
   const curMeta = normalizeBallSpecs(currentBall);
-
   const scored = others.map(b => {
     const meta = normalizeBallSpecs(b);
     const cover = String(b.cover || "").toLowerCase();
     let score = 0;
-
     if (direction === "down") {
       if (/pearl|urethane/.test(cover)) score += 3;
       else if (/hybrid/.test(cover)) score += 2;
@@ -370,7 +325,6 @@ function pickSwapBall(currentBall, direction, balls) {
     }
     return { ball: b, score };
   });
-
   scored.sort((a, b) => b.score - a.score);
   return scored[0].ball;
 }
@@ -386,13 +340,11 @@ function buildPatternMatrix(patId, recsObj = {}) {
   state.balls.forEach(ball => {
     const profile = classifyBallProfile(ball);
     matrix[ball.id] = {};
-
     CONDITIONS.forEach(cond => {
       const rows = Array.isArray(recsObj[cond.id]) ? recsObj[cond.id] : [];
       const row = rows.find(r => r[0] === ball.id) || rows[0] || [];
       const altRow = rows.find(r => r[0] && r[0] !== ball.id);
       const axisDeg = normalizeAxisRotation(row[5], 15);
-
       matrix[ball.id][cond.id] = {
         feet: parseBoardNum(row[1], 20),
         target: parseBoardNum(row[2], 10),
@@ -416,9 +368,7 @@ function buildPatternMatrix(patId, recsObj = {}) {
 function refreshAllMatrices() {
   if (!state.matrices || typeof state.matrices !== "object") state.matrices = {};
   Object.keys(state.recs || {}).forEach(patId => {
-    if (state.recs[patId]) {
-      state.matrices[patId] = buildPatternMatrix(patId, state.recs[patId]);
-    }
+    if (state.recs[patId]) state.matrices[patId] = buildPatternMatrix(patId, state.recs[patId]);
   });
 }
 
@@ -426,14 +376,11 @@ function buildLiveProTip(ball, recRow, patId, condId, slotIdx = 0) {
   const cell = state.matrices?.[patId]?.[ball.id]?.[condId] || null;
   const baseTip = (cell && cell.tip) || recRow[6] || "Keep tempo smooth through the release.";
   const slotKey = makeSlotKey(ball.id, slotIdx);
-
   const sinceTs = (state.lastSyncedAt && state.lastSyncedAt[patId]) || 0;
   const allEvents = (state.shotEvents && state.shotEvents[patId]) || [];
   const matchesSlot = e => e.condition === condId && (e.slotKey === slotKey || (!e.slotKey && slotIdx === 0 && e.ballId === ball.id));
-
   const postSyncEvents = allEvents.filter(e => matchesSlot(e) && e.ts >= sinceTs);
   const ballEvents = postSyncEvents.length ? postSyncEvents : allEvents.filter(matchesSlot);
-
   const lastEvent = ballEvents[ballEvents.length - 1];
   const patNotes = (state.notes && state.notes[patId]) || [];
   const lastNote = [...patNotes].reverse().find(n => n.condition === condId && (n.slotKey === slotKey || (!n.slotKey && slotIdx === 0 && n.ballId === ball.id)));
@@ -442,7 +389,6 @@ function buildLiveProTip(ball, recRow, patId, condId, slotIdx = 0) {
     const noteSuffix = lastNote ? ` Note: "${lastNote.text}"` : "";
     return { label: "Pro Tip", text: `${baseTip}${noteSuffix}`, badge: "" };
   }
-
   if (!lastEvent.symptomId || lastEvent.symptomId === "strike") {
     return { label: "Pro Tip • Pure", text: `Stay on this line. ${baseTip}`, badge: "On Track" };
   }
@@ -452,70 +398,42 @@ function buildLiveProTip(ball, recRow, patId, condId, slotIdx = 0) {
   const sign = isLH ? -1 : 1;
   const revBoost = (prof.rev >= 400 || prof.style === "Two-Handed" || prof.style === "Cranker") ? 1 : 0;
   const profile = classifyBallProfile(ball);
-
-  let dFeet = 0;
-  let dTarget = 0;
-  let swapDir = null;
+  let dFeet = 0, dTarget = 0, swapDir = null;
   const notes = [];
 
   if (lastEvent.symptomId === "flat10") {
-    dFeet = -(2 + revBoost);
-    dTarget = -1;
-    swapDir = "down";
-    if (profile.coverType === "pearl") {
-      dFeet -= 1;
-      notes.push("pearl stores energy—don't under-move");
-    } else if (profile.coverType === "urethane") {
-      dFeet += 1;
-      dTarget = 0;
-      notes.push("urethane reads early—keep move compact");
-    }
+    dFeet = -(2 + revBoost); dTarget = -1; swapDir = "down";
+    if (profile.coverType === "pearl") { dFeet -= 1; notes.push("pearl stores energy—don't under-move"); }
+    else if (profile.coverType === "urethane") { dFeet += 1; dTarget = 0; notes.push("urethane reads early—keep move compact"); }
   } else if (lastEvent.symptomId === "high") {
-    dFeet = -(3 + revBoost);
-    dTarget = -2;
-    swapDir = "down";
-    if (profile.coverType === "solid" || profile.isEarlyPin) {
-      notes.push("early-reading setup—ball down beats chasing left");
-    }
+    dFeet = -(3 + revBoost); dTarget = -2; swapDir = "down";
+    if (profile.coverType === "solid" || profile.isEarlyPin) notes.push("early-reading setup—ball down beats chasing left");
   } else if (lastEvent.symptomId === "ring10") {
-    dFeet = +(1 + revBoost);
-    dTarget = 0;
+    dFeet = +(1 + revBoost); dTarget = 0;
     notes.push(profile.isAsym ? (isLH ? "set ~6:30" : "set ~5:30") : "smooth rotation");
   } else if (lastEvent.symptomId === "light") {
-    dFeet = condId === "carrydown" ? 0 : +(2 + revBoost);
-    dTarget = condId === "carrydown" ? 0 : +1;
-    swapDir = "up";
+    dFeet = condId === "carrydown" ? 0 : +(2 + revBoost); dTarget = condId === "carrydown" ? 0 : +1; swapDir = "up";
     if (profile.coverType === "pearl") notes.push("pearl may be over-skidding—check surface/ball up");
   } else if (lastEvent.symptomId === "split") {
-    dFeet = -(2 + revBoost);
-    dTarget = 0;
-    swapDir = "up";
+    dFeet = -(2 + revBoost); dTarget = 0; swapDir = "up";
     notes.push(profile.isAsym ? "soften axis rotation" : "keep target to flatten entry");
   }
 
   if (condId === "carrydown" && lastEvent.symptomId !== "ring10") {
-    dFeet = Math.round(dFeet * 0.5);
-    dTarget = 0;
-    notes.push("drop ~0.5 mph in carrydown");
+    dFeet = Math.round(dFeet * 0.5); dTarget = 0; notes.push("drop ~0.5 mph in carrydown");
   }
 
   const feet0 = cell ? cell.feet : parseBoardNum(recRow[1], 20);
   const target0 = cell ? cell.target : parseBoardNum(recRow[2], 10);
-  const nextFeet = feet0 + dFeet * sign;
-  const nextTarget = target0 + dTarget * sign;
   const dirWord = d => (d === 0 ? "hold" : (d < 0 ? `${Math.abs(d)} in` : `${d} out`));
-
   const repeatCount = ballEvents.filter(e => e.symptomId === lastEvent.symptomId).length;
   const matrixBailout = cell && cell.bailoutBallId ? state.balls.find(b => b.id === cell.bailoutBallId) : null;
   const swapBall = (swapDir ? pickSwapBall(ball, swapDir, state.balls) : null) || matrixBailout;
 
-  let text = `Move feet ${dirWord(dFeet)} → ${formatBoard(nextFeet, isLH)}, target ${dirWord(dTarget)} → ${formatBoard(nextTarget, isLH)}.`;
+  let text = `Move feet ${dirWord(dFeet)} → ${formatBoard(feet0 + dFeet * sign, isLH)}, target ${dirWord(dTarget)} → ${formatBoard(target0 + dTarget * sign, isLH)}.`;
   if (notes.length) text += ` (${notes.join("; ")})`;
-
   if (repeatCount >= 2 && swapBall) {
-    text += repeatCount >= 3
-      ? ` Switch balls now → ${swapBall.name} (${swapBall.weight}).`
-      : ` Repeat miss (${repeatCount}x) — consider ${swapBall.name} (${swapBall.weight}).`;
+    text += repeatCount >= 3 ? ` Switch balls now → ${swapBall.name} (${swapBall.weight}).` : ` Repeat miss (${repeatCount}x) — consider ${swapBall.name} (${swapBall.weight}).`;
   }
   if (lastNote) text += ` Last note: "${lastNote.text}".`;
   if (profile.meta.layoutStatus === "layout_unknown") text += " [Layout unknown: approximate shift.]";
@@ -529,14 +447,10 @@ function buildLiveProTip(ball, recRow, patId, condId, slotIdx = 0) {
 }
 
 function sliceRootJSON(raw) {
-  let s = String(raw || "").trim();
-  s = s.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  let s = String(raw || "").trim().replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
   const start = s.indexOf("{");
   if (start === -1) return "";
-  let depth = 0;
-  let inStr = false;
-  let esc = false;
-  let end = -1;
+  let depth = 0, inStr = false, esc = false, end = -1;
   for (let i = start; i < s.length; i++) {
     const ch = s[i];
     if (esc) { esc = false; continue; }
@@ -544,26 +458,19 @@ function sliceRootJSON(raw) {
     if (ch === '"') { inStr = !inStr; continue; }
     if (!inStr) {
       if (ch === "{") depth++;
-      else if (ch === "}") {
-        depth--;
-        if (depth === 0) { end = i; break; }
-      }
+      else if (ch === "}" && --depth === 0) { end = i; break; }
     }
   }
-  const sliced = end !== -1 ? s.slice(start, end + 1) : s.slice(start);
-  return sliced.replace(/,\s*([}\]])/g, "$1");
+  return (end !== -1 ? s.slice(start, end + 1) : s.slice(start)).replace(/,\s*([}\]])/g, "$1");
 }
 
-// ============================================================================
-// STORAGE & MIGRATION
-// ============================================================================
 function migrateState(rawObj) {
   const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
   const merged = {
     ...base,
     ...(rawObj || {}),
     schemaVersion: SCHEMA_VERSION,
-    activeTab: "profile",
+    activeTab: DEFAULT_STATE.activeTab,
     profile: { ...base.profile, ...((rawObj && rawObj.profile) || {}) },
     balls: Array.isArray(rawObj?.balls) && rawObj.balls.length ? rawObj.balls : base.balls,
     patterns: Array.isArray(rawObj?.patterns) && rawObj.patterns.length ? rawObj.patterns : base.patterns,
@@ -574,7 +481,6 @@ function migrateState(rawObj) {
     notes: rawObj?.notes && typeof rawObj.notes === "object" ? rawObj.notes : {},
     feedback: rawObj?.feedback && typeof rawObj.feedback === "object" ? rawObj.feedback : {}
   };
-
   if (!merged.balls.some(b => b.id === merged.selectedBallId)) merged.selectedBallId = merged.balls[0].id;
   if (!merged.patterns.some(p => p.id === merged.activePatternId)) merged.activePatternId = merged.patterns[0].id;
   if (!CONDITIONS.some(c => c.id === merged.activeCondition)) merged.activeCondition = "fresh";
@@ -592,16 +498,12 @@ function loadState() {
 }
 
 let state = loadState();
-let modalBallColor = "#ea580c";
-let modalBallSwatches = ["#ea580c"];
-let modalBallColorLocked = false;
-let modalBallPin = "Pin Up";
-let modalLogoImg = "";
-let modalLayoutImg = "";
+let modalBallColor = "#ea580c", modalBallSwatches = ["#ea580c"], modalBallColorLocked = false, modalBallPin = "Pin Up", modalLogoImg = "", modalLayoutImg = "";
 
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, schemaVersion: SCHEMA_VERSION }));
+    const { activeTab, ...persisted } = state;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...persisted, schemaVersion: SCHEMA_VERSION }));
   } catch (e) {
     showToast("Storage full — remove a large photo or export JSON");
   }
@@ -619,30 +521,17 @@ function showToast(msg) {
 function copyText(text, successMsg = "Copied to clipboard") {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
-  } else {
-    fallbackCopy(text, successMsg);
-  }
+  } else fallbackCopy(text, successMsg);
 }
 
 function fallbackCopy(text, successMsg) {
   const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.style.position = "fixed";
-  ta.style.opacity = "0";
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    document.execCommand("copy");
-    showToast(successMsg);
-  } catch (e) {
-    showToast("Copy failed — select text manually");
-  }
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); showToast(successMsg); } catch (e) { showToast("Copy failed — select text manually"); }
   ta.remove();
 }
 
-// ============================================================================
-// THEME & NAVIGATION
-// ============================================================================
 function setMetaThemeColor(color) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", color);
@@ -677,7 +566,7 @@ function syncStrategyCardSelectionInDom() {
     card.classList.toggle("synced", isSynced);
     card.setAttribute("aria-pressed", isSynced ? "true" : "false");
     card.style.setProperty("--card-accent", hex);
-    card.style.setProperty("--card-glow", `rgba(${r}, ${cg}, ${b}, 0.22)`);
+    card.style.setProperty("--card-glow", `rgba(${r}, ${g}, ${b}, 0.22)`);
   });
 }
 
@@ -685,7 +574,6 @@ function selectStrategyCard(slotKey, ballId) {
   const { ballId: parsedBallId } = parseSlotKey(slotKey);
   const resolvedBallId = ballId || parsedBallId;
   if (!state.balls.some(b => b.id === resolvedBallId)) return;
-
   state.selectedStrategySlotKey = slotKey;
   state.selectedBallId = resolvedBallId;
   saveState();
@@ -696,7 +584,6 @@ function selectStrategyCard(slotKey, ballId) {
 
 function switchTab(tab) {
   state.activeTab = tab;
-  saveState();
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
   const target = document.getElementById(`screen-${tab}`);
   if (target) target.classList.add("active");
@@ -717,21 +604,11 @@ function renderHeader() {
   sub.textContent = `${namePart}${p.hand} ${p.style} • ${p.speed} mph • ${p.rev} RPM`;
 }
 
-// ============================================================================
-// PROFILE, BYOK & BACKUP
-// ============================================================================
 function renderProfile() {
   const p = state.profile;
-  const setVal = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.value = v ?? "";
-  };
-  setVal("profName", p.name);
-  setVal("profHand", p.hand);
-  setVal("profStyle", p.style);
-  setVal("profSpeed", p.speed);
-  setVal("profRev", p.rev);
-  setVal("profPap", p.pap);
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ""; };
+  setVal("profName", p.name); setVal("profHand", p.hand); setVal("profStyle", p.style);
+  setVal("profSpeed", p.speed); setVal("profRev", p.rev); setVal("profPap", p.pap);
   const keyEl = document.getElementById("byokKeyInput");
   if (keyEl) keyEl.value = localStorage.getItem(BYOK_KEY) || "";
 }
@@ -741,10 +618,7 @@ function onStyleChange() {
   const revEl = document.getElementById("profRev");
   if (!styleEl || !revEl) return;
   const defaultRev = STYLE_REV_DEFAULTS[styleEl.value];
-  if (defaultRev) {
-    revEl.value = defaultRev;
-    showToast(`Default rev rate set to ${defaultRev} RPM for ${styleEl.value}`);
-  }
+  if (defaultRev) { revEl.value = defaultRev; showToast(`Default rev rate set to ${defaultRev} RPM for ${styleEl.value}`); }
 }
 
 function saveProfile() {
@@ -756,20 +630,13 @@ function saveProfile() {
     rev: parseInt(document.getElementById("profRev").value, 10) || 325,
     pap: document.getElementById("profPap").value.trim()
   };
-  saveState();
-  renderHeader();
-  showToast("Profile saved");
+  saveState(); renderHeader(); showToast("Profile saved");
 }
 
 function saveByokKey() {
   const val = (document.getElementById("byokKeyInput").value || "").trim();
-  if (!val) {
-    localStorage.removeItem(BYOK_KEY);
-    showToast("API key cleared");
-  } else {
-    localStorage.setItem(BYOK_KEY, val);
-    showToast("API key saved locally (excluded from backups)");
-  }
+  if (!val) { localStorage.removeItem(BYOK_KEY); showToast("API key cleared"); }
+  else { localStorage.setItem(BYOK_KEY, val); showToast("API key saved locally (excluded from backups)"); }
   renderSync();
 }
 
@@ -777,38 +644,23 @@ function clearByokKey() {
   localStorage.removeItem(BYOK_KEY);
   const el = document.getElementById("byokKeyInput");
   if (el) el.value = "";
-  renderSync();
-  showToast("API key removed");
+  renderSync(); showToast("API key removed");
 }
 
 function exportBackup() {
   const cleanExport = {
-    version: "8.0",
-    schemaVersion: SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
-    profile: state.profile,
-    balls: state.balls,
-    patterns: state.patterns,
-    recs: state.recs,
-    lastSyncedAt: state.lastSyncedAt,
-    shotEvents: state.shotEvents,
-    notes: state.notes,
-    feedback: state.feedback
+    version: "8.0", schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(),
+    profile: state.profile, balls: state.balls, patterns: state.patterns, recs: state.recs,
+    lastSyncedAt: state.lastSyncedAt, shotEvents: state.shotEvents, notes: state.notes, feedback: state.feedback
   };
   const blob = new Blob([JSON.stringify(cleanExport, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url;
-  a.download = `strikelab-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast("JSON backup exported");
+  a.href = url; a.download = `strikelab-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click(); URL.revokeObjectURL(url); showToast("JSON backup exported");
 }
 
-function triggerImport() {
-  const input = document.getElementById("importFileInput");
-  if (input) input.click();
-}
+function triggerImport() { document.getElementById("importFileInput")?.click(); }
 
 function handleImportFile(e) {
   const file = e.target.files && e.target.files[0];
@@ -817,101 +669,51 @@ function handleImportFile(e) {
   reader.onload = () => {
     try {
       const data = JSON.parse(reader.result);
-      if (!Array.isArray(data.balls) || !data.balls.length || !data.balls[0].id) {
-        throw new Error("Missing balls");
-      }
+      if (!Array.isArray(data.balls) || !data.balls.length || !data.balls[0].id) throw new Error("Missing balls");
       state = migrateState({ ...state, ...data, selectedStrategySlotKey: null });
-      refreshAllMatrices();
-      saveState();
-      renderAll();
-      showToast("Backup restored");
-    } catch (err) {
-      showToast("Invalid JSON backup file");
-    }
+      refreshAllMatrices(); saveState(); renderAll(); showToast("Backup restored");
+    } catch (err) { showToast("Invalid JSON backup file"); }
   };
-  reader.readAsText(file);
-  e.target.value = "";
+  reader.readAsText(file); e.target.value = "";
 }
 
 function resetAppDefaults() {
   if (!confirm("Reset StrikeLab Pro back to starter balls, patterns, and settings?")) return;
   state = JSON.parse(JSON.stringify(DEFAULT_STATE));
-  saveState();
-  renderAll();
-  showToast("Reset to starter defaults");
+  saveState(); renderAll(); showToast("Reset to starter defaults");
 }
 
-// ============================================================================
-// ARSENAL, PATTERNS & MODALS
-// ============================================================================
 function renderArsenal() {
   const list = document.getElementById("arsenalList");
   if (list) {
     list.innerHTML = state.balls.map(b => {
       const sel = b.id === state.selectedBallId ? "selected" : "";
-      const safeName = escapeHtml(b.name);
-      const safeId = escapeHtml(b.id);
+      const safeName = escapeHtml(b.name), safeId = escapeHtml(b.id);
       const safeColor = isValidHex(b.color) ? b.color : "#ea580c";
-      const thumb = b.logoImg
-        ? `<img src="${b.logoImg}" alt="${safeName}" />`
-        : `<div class="ball-dot" style="background:${safeColor}"></div>`;
+      const thumb = b.logoImg ? `<img src="${b.logoImg}" alt="${safeName}" />` : `<div class="ball-dot" style="background:${safeColor}"></div>`;
       const meta = normalizeBallSpecs(b);
-      const warnBadge = meta.flags.includes("diff_exceeds_usbc_max")
-        ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;">Check Diff (&gt;0.060)</span>`
-        : "";
-      const layoutBadge = meta.layoutStatus === "layout_unknown"
-        ? `<span class="badge" style="opacity:0.75;">Layout unknown</span>`
-        : `<span class="badge">${escapeHtml(b.layout)}</span>`;
-      return `
-        <div class="ball-card ${sel}" onclick="selectBall('${safeId}')">
-          <div class="ball-thumb">${thumb}</div>
-          <div class="ball-info">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-              <h3 class="ball-name">${safeName}</h3>
-              <button type="button" class="btn btn-sm" onclick="event.stopPropagation();openBallModal('${safeId}')">Edit</button>
-            </div>
-            <div class="ball-meta">${escapeHtml(b.weight)} • ${escapeHtml(b.cover || "Coverstock auto-fills on AI Sync")}</div>
-            <div>
-              <span class="badge">${escapeHtml(b.pin || "Pin Up")}</span>
-              ${b.specs ? `<span class="badge">${escapeHtml(b.specs)}</span>` : ""}
-              ${layoutBadge}${warnBadge}
-            </div>
-          </div>
-        </div>`;
+      const warnBadge = meta.flags.includes("diff_exceeds_usbc_max") ? `<span class="badge" style="background:#fee2e2;color:#b91c1c;">Check Diff (&gt;0.060)</span>` : "";
+      const layoutBadge = meta.layoutStatus === "layout_unknown" ? `<span class="badge" style="opacity:0.75;">Layout unknown</span>` : `<span class="badge">${escapeHtml(b.layout)}</span>`;
+      return `<div class="ball-card ${sel}" onclick="selectBall('${safeId}')"><div class="ball-thumb">${thumb}</div><div class="ball-info"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;"><h3 class="ball-name">${safeName}</h3><button type="button" class="btn btn-sm" onclick="event.stopPropagation();openBallModal('${safeId}')">Edit</button></div><div class="ball-meta">${escapeHtml(b.weight)} • ${escapeHtml(b.cover || "Coverstock auto-fills on AI Sync")}</div><div><span class="badge">${escapeHtml(b.pin || "Pin Up")}</span>${b.specs ? `<span class="badge">${escapeHtml(b.specs)}</span>` : ""}${layoutBadge}${warnBadge}</div></div></div>`;
     }).join("");
   }
-
   const patList = document.getElementById("patternList");
   if (patList) {
     patList.innerHTML = state.patterns.map(p => {
       const hasRecs = state.recs && state.recs[p.id];
       const safeId = escapeHtml(p.id);
-      return `
-        <div class="ball-card" style="cursor:default;">
-          <div class="ball-info">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <h4 class="ball-name" style="font-size:16px;">${escapeHtml(p.name)}</h4>
-              <button type="button" class="btn btn-sm" onclick="openPatternModal('${safeId}')">Edit</button>
-            </div>
-            <div class="ball-meta" style="margin-bottom:6px;">${escapeHtml(p.specs || "Lane telemetry auto-fills on AI Sync")}</div>
-            <span class="badge">${hasRecs ? "Strategy Cached Offline" : "Not Synced Yet"}</span>
-          </div>
-        </div>`;
+      return `<div class="ball-card" style="cursor:default;"><div class="ball-info"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h4 class="ball-name" style="font-size:16px;">${escapeHtml(p.name)}</h4><button type="button" class="btn btn-sm" onclick="openPatternModal('${safeId}')">Edit</button></div><div class="ball-meta" style="margin-bottom:6px;">${escapeHtml(p.specs || "Lane telemetry auto-fills on AI Sync")}</div><span class="badge">${hasRecs ? "Strategy Cached Offline" : "Not Synced Yet"}</span></div></div>`;
     }).join("");
   }
 }
 
 function selectBall(id) {
-  state.selectedBallId = id;
-  state.selectedStrategySlotKey = null;
-  saveState();
-  applyTheme();
-  renderArsenal();
+  state.selectedBallId = id; state.selectedStrategySlotKey = null;
+  saveState(); applyTheme(); renderArsenal();
 }
 
 function openBallModal(ballId) {
-  const modal = document.getElementById("ballModal");
-  const delBtn = document.getElementById("deleteBallBtn");
+  const modal = document.getElementById("ballModal"), delBtn = document.getElementById("deleteBallBtn");
   if (ballId) {
     const b = state.balls.find(x => x.id === ballId);
     if (!b) return;
@@ -923,113 +725,70 @@ function openBallModal(ballId) {
     modalBallColor = b.color || "#ea580c";
     modalBallSwatches = Array.isArray(b.colors) && b.colors.length ? b.colors : [modalBallColor];
     modalBallColorLocked = !!b.colorLocked;
-    modalBallPin = b.pin || "Pin Up";
-    modalLogoImg = b.logoImg || "";
-    modalLayoutImg = b.layoutImg || "";
+    modalBallPin = b.pin || "Pin Up"; modalLogoImg = b.logoImg || ""; modalLayoutImg = b.layoutImg || "";
     delBtn.style.display = state.balls.length > 1 ? "inline-flex" : "none";
   } else {
     document.getElementById("ballModalTitle").textContent = "Add Bowling Ball";
-    document.getElementById("editBallId").value = "";
-    document.getElementById("ballNameInput").value = "";
-    document.getElementById("ballWeightInput").value = "15 lb";
-    document.getElementById("ballLayoutInput").value = "";
-    modalBallColor = "#ea580c";
-    modalBallSwatches = ["#ea580c"];
-    modalBallColorLocked = false;
-    modalBallPin = "Pin Up";
-    modalLogoImg = "";
-    modalLayoutImg = "";
-    delBtn.style.display = "none";
+    document.getElementById("editBallId").value = ""; document.getElementById("ballNameInput").value = "";
+    document.getElementById("ballWeightInput").value = "15 lb"; document.getElementById("ballLayoutInput").value = "";
+    modalBallColor = "#ea580c"; modalBallSwatches = ["#ea580c"]; modalBallColorLocked = false;
+    modalBallPin = "Pin Up"; modalLogoImg = ""; modalLayoutImg = ""; delBtn.style.display = "none";
   }
-  renderBallModalControls();
-  modal.classList.add("open");
+  renderBallModalControls(); modal.classList.add("open");
 }
 
-function closeBallModal() {
-  document.getElementById("ballModal").classList.remove("open");
-}
+function closeBallModal() { document.getElementById("ballModal").classList.remove("open"); }
 
 function renderBallModalControls() {
   const swRow = document.getElementById("ballSwatchRow");
-  const syncedColors = Array.from(new Set(
-    (Array.isArray(modalBallSwatches) && modalBallSwatches.length ? modalBallSwatches : [modalBallColor]).filter(Boolean)
-  ));
-
-  swRow.innerHTML = syncedColors.map(hex => `
-    <button type="button" class="swatch-btn ${hex.toLowerCase() === modalBallColor.toLowerCase() ? "active" : ""}"
-      style="background:${hex};" onclick="pickBallSwatch('${hex}')"></button>
-  `).join("");
-
+  const syncedColors = Array.from(new Set((Array.isArray(modalBallSwatches) && modalBallSwatches.length ? modalBallSwatches : [modalBallColor]).filter(Boolean)));
+  swRow.innerHTML = syncedColors.map(hex => `<button type="button" class="swatch-btn ${hex.toLowerCase() === modalBallColor.toLowerCase() ? "active" : ""}" style="background:${hex};" onclick="pickBallSwatch('${hex}')"></button>`).join("");
   const pinRow = document.getElementById("pinPosPills");
   pinRow.innerHTML = "";
   PIN_OPTIONS.forEach(p => {
     const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `pill ${p === modalBallPin ? "active" : ""}`;
-    btn.textContent = p;
-    btn.onclick = () => pickBallPin(p);
-    pinRow.appendChild(btn);
+    btn.type = "button"; btn.className = `pill ${p === modalBallPin ? "active" : ""}`;
+    btn.textContent = p; btn.onclick = () => pickBallPin(p); pinRow.appendChild(btn);
   });
-
-  document.getElementById("logoPreview").innerHTML = modalLogoImg
-    ? `<img src="${modalLogoImg}" alt="Ball Logo" />`
-    : `<span style="font-size:12px;color:var(--muted);">No Logo Photo</span>`;
-  document.getElementById("layoutPreview").innerHTML = modalLayoutImg
-    ? `<img src="${modalLayoutImg}" alt="Drill Layout" />`
-    : `<span style="font-size:12px;color:var(--muted);">No Layout Photo</span>`;
+  document.getElementById("logoPreview").innerHTML = modalLogoImg ? `<img src="${modalLogoImg}" alt="Ball Logo" />` : `<span style="font-size:12px;color:var(--muted);">No Logo Photo</span>`;
+  document.getElementById("layoutPreview").innerHTML = modalLayoutImg ? `<img src="${modalLayoutImg}" alt="Drill Layout" />` : `<span style="font-size:12px;color:var(--muted);">No Layout Photo</span>`;
 }
 
-function pickBallSwatch(hex) {
-  modalBallColor = hex;
-  modalBallColorLocked = true;
-  renderBallModalControls();
-}
-
-function pickBallPin(pin) {
-  modalBallPin = pin;
-  renderBallModalControls();
-}
-
-function triggerBallPhoto(slot, mode) {
-  const input = document.getElementById(`${slot}${mode === "cam" ? "Cam" : "File"}Input`);
-  if (input) input.click();
-}
-
-function clearBallPhoto(slot) {
-  if (slot === "logo") modalLogoImg = "";
-  else modalLayoutImg = "";
-  renderBallModalControls();
-}
+function pickBallSwatch(hex) { modalBallColor = hex; modalBallColorLocked = true; renderBallModalControls(); }
+function pickBallPin(pin) { modalBallPin = pin; renderBallModalControls(); }
+function triggerBallPhoto(slot, mode) { document.getElementById(`${slot}${mode === "cam" ? "Cam" : "File"}Input`)?.click(); }
+function clearBallPhoto(slot) { if (slot === "logo") modalLogoImg = ""; else modalLayoutImg = ""; renderBallModalControls(); }
 
 function handleBallPhoto(e, slot) {
   const file = e.target.files && e.target.files[0];
+  e.target.value = "";
   if (!file) return;
   const reader = new FileReader();
+  reader.onerror = () => showToast("Could not read photo file");
   reader.onload = () => {
     const img = new Image();
+    img.onerror = () => showToast("Unsupported phone photo format (try JPG/PNG)");
     img.onload = () => {
       const canvas = document.createElement("canvas");
       const maxDim = 420;
-      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      canvas.width = Math.max(1, Math.round((img.width || 1) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || 1) * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return showToast("Canvas unavailable");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
-      if (slot === "logo") modalLogoImg = dataUrl;
-      else modalLayoutImg = dataUrl;
+      if (slot === "logo") modalLogoImg = dataUrl; else modalLayoutImg = dataUrl;
       renderBallModalControls();
     };
     img.src = reader.result;
   };
   reader.readAsDataURL(file);
-  e.target.value = "";
 }
 
 function copyVisionLayoutPrompt() {
   const name = document.getElementById("ballNameInput").value.trim() || "this bowling ball";
-  const hand = state.profile.hand;
-  const prompt = `Inspect my bowling ball drill layout photo for my ${name} (${hand} bowler). Identify whether the pin is Pin Up, Pin Down, Neutral/CG Stack, or Short Pin relative to the finger holes, and estimate the dual-angle or VLS layout numbers in 2 concise bullet points.`;
-  copyText(prompt, "Vision Layout Prompt copied — paste with your photo in Google AI Mode");
+  copyText(`Inspect my bowling ball drill layout photo for my ${name} (${state.profile.hand} bowler). Identify whether the pin is Pin Up, Pin Down, Neutral/CG Stack, or Short Pin relative to the finger holes, and estimate the dual-angle or VLS layout numbers in 2 concise bullet points.`, "Vision Layout Prompt copied — paste with your photo in Google AI Mode");
 }
 
 function saveBall() {
@@ -1038,88 +797,38 @@ function saveBall() {
   if (!name) return showToast("Enter a ball name");
   const weight = document.getElementById("ballWeightInput").value;
   const layout = document.getElementById("ballLayoutInput").value.trim();
-
-  let targetId = id;
-  let isNew = false;
-  let nameChanged = false;
-
+  let targetId = id, isNew = false, nameChanged = false;
   if (id) {
     const idx = state.balls.findIndex(b => b.id === id);
     if (idx !== -1) {
       const prev = state.balls[idx];
       nameChanged = prev.name.toLowerCase() !== name.toLowerCase();
-      state.balls[idx] = {
-        ...prev,
-        name,
-        weight,
-        layout,
-        cover: nameChanged ? "" : prev.cover,
-        specs: nameChanged ? "" : prev.specs,
-        enrichmentSource: nameChanged ? null : (prev.enrichmentSource || "manual"),
-        enrichedAt: nameChanged ? null : (prev.enrichedAt || null),
-        color: modalBallColor,
-        colorLocked: modalBallColorLocked,
-        pin: modalBallPin,
-        logoImg: modalLogoImg,
-        layoutImg: modalLayoutImg
-      };
+      state.balls[idx] = { ...prev, name, weight, layout, cover: nameChanged ? "" : prev.cover, specs: nameChanged ? "" : prev.specs, enrichmentSource: nameChanged ? null : (prev.enrichmentSource || "manual"), enrichedAt: nameChanged ? null : (prev.enrichedAt || null), color: modalBallColor, colorLocked: modalBallColorLocked, pin: modalBallPin, logoImg: modalLogoImg, layoutImg: modalLayoutImg };
     }
   } else {
-    isNew = true;
-    targetId = "b" + Date.now();
-    state.balls.push({
-      id: targetId,
-      name,
-      weight,
-      cover: "",
-      specs: "",
-      enrichmentSource: null,
-      enrichedAt: null,
-      color: modalBallColor,
-      colors: [modalBallColor],
-      colorLocked: modalBallColorLocked,
-      pin: modalBallPin,
-      layout,
-      logoImg: modalLogoImg,
-      layoutImg: modalLayoutImg
-    });
-    state.selectedBallId = targetId;
-    state.selectedStrategySlotKey = null;
+    isNew = true; targetId = "b" + Date.now();
+    state.balls.push({ id: targetId, name, weight, cover: "", specs: "", enrichmentSource: null, enrichedAt: null, color: modalBallColor, colors: [modalBallColor], colorLocked: modalBallColorLocked, pin: modalBallPin, layout, logoImg: modalLogoImg, layoutImg: modalLayoutImg });
+    state.selectedBallId = targetId; state.selectedStrategySlotKey = null;
   }
-  refreshAllMatrices();
-  saveState();
-  closeBallModal();
-  renderAll();
-
+  refreshAllMatrices(); saveState(); closeBallModal(); renderAll();
   if (targetId && (isNew || nameChanged)) {
     showToast("Ball saved — background AI lookup queued; run AI Sync to refresh lines.");
     enrichBallOnSave(targetId, { force: true });
-  } else {
-    showToast("Ball saved");
-  }
+  } else showToast("Ball saved");
 }
 
 function deleteBall() {
   const id = document.getElementById("editBallId").value;
-  if (!id) return;
-  if (state.balls.length <= 1) return showToast("Keep at least 1 ball in your arsenal");
+  if (!id || state.balls.length <= 1) return showToast("Keep at least 1 ball in your arsenal");
   const ball = state.balls.find(b => b.id === id);
   if (!confirm(`Delete "${ball ? ball.name : "this ball"}"?`)) return;
   state.balls = state.balls.filter(b => b.id !== id);
-  if (state.selectedBallId === id) {
-    state.selectedBallId = state.balls[0].id;
-    state.selectedStrategySlotKey = null;
-  }
-  refreshAllMatrices();
-  saveState();
-  closeBallModal();
-  renderAll();
-  showToast("Ball deleted");
+  if (state.selectedBallId === id) { state.selectedBallId = state.balls[0].id; state.selectedStrategySlotKey = null; }
+  refreshAllMatrices(); saveState(); closeBallModal(); renderAll(); showToast("Ball deleted");
 }
 
 function openPatternModal(patId) {
-  const modal = document.getElementById("patternModal");
-  const delBtn = document.getElementById("deletePatternBtn");
+  const modal = document.getElementById("patternModal"), delBtn = document.getElementById("deletePatternBtn");
   if (patId) {
     const p = state.patterns.find(x => x.id === patId);
     if (!p) return;
@@ -1130,148 +839,90 @@ function openPatternModal(patId) {
     delBtn.style.display = state.patterns.length > 1 ? "inline-flex" : "none";
   } else {
     document.getElementById("patternModalTitle").textContent = "Add Oil Pattern / Center";
-    document.getElementById("editPatternId").value = "";
-    document.getElementById("patternNameInput").value = "";
-    document.getElementById("patternSpecsInput").value = "";
+    document.getElementById("editPatternId").value = ""; document.getElementById("patternNameInput").value = ""; document.getElementById("patternSpecsInput").value = "";
     delBtn.style.display = "none";
   }
   modal.classList.add("open");
 }
 
-function closePatternModal() {
-  document.getElementById("patternModal").classList.remove("open");
-}
+function closePatternModal() { document.getElementById("patternModal").classList.remove("open"); }
 
 function savePattern() {
   const id = document.getElementById("editPatternId").value;
   const name = document.getElementById("patternNameInput").value.trim();
   if (!name) return showToast("Enter a center or pattern name");
   const specs = document.getElementById("patternSpecsInput").value.trim();
-
-  let targetId = id;
-  let isNew = false;
-  let nameChanged = false;
-
+  let targetId = id, isNew = false, nameChanged = false;
   if (id) {
     const idx = state.patterns.findIndex(p => p.id === id);
     if (idx !== -1) {
       const prev = state.patterns[idx];
       nameChanged = prev.name.toLowerCase() !== name.toLowerCase();
-      state.patterns[idx] = {
-        ...prev,
-        name,
-        specs: nameChanged ? "" : specs,
-        enrichmentSource: nameChanged ? null : (specs ? (prev.enrichmentSource || "manual") : null),
-        enrichedAt: nameChanged ? null : (prev.enrichedAt || null)
-      };
+      state.patterns[idx] = { ...prev, name, specs: nameChanged ? "" : specs, enrichmentSource: nameChanged ? null : (specs ? (prev.enrichmentSource || "manual") : null), enrichedAt: nameChanged ? null : (prev.enrichedAt || null) };
     }
   } else {
-    isNew = true;
-    targetId = "p" + Date.now();
-    state.patterns.push({
-      id: targetId,
-      name,
-      specs,
-      enrichmentSource: specs ? "manual" : null,
-      enrichedAt: null
-    });
+    isNew = true; targetId = "p" + Date.now();
+    state.patterns.push({ id: targetId, name, specs, enrichmentSource: specs ? "manual" : null, enrichedAt: null });
     state.activePatternId = targetId;
   }
-  saveState();
-  closePatternModal();
-  renderAll();
-  showToast("Pattern saved");
-
-  if (targetId && (isNew || nameChanged)) {
-    enrichPatternOnSave(targetId, { force: nameChanged });
-  }
+  saveState(); closePatternModal(); renderAll(); showToast("Pattern saved");
+  if (targetId && (isNew || nameChanged)) enrichPatternOnSave(targetId, { force: nameChanged });
 }
 
 function deletePattern() {
   const id = document.getElementById("editPatternId").value;
-  if (!id) return;
-  if (state.patterns.length <= 1) return showToast("Keep at least 1 oil pattern");
+  if (!id || state.patterns.length <= 1) return showToast("Keep at least 1 oil pattern");
   const pat = state.patterns.find(p => p.id === id);
   if (!confirm(`Delete "${pat ? pat.name : "this pattern"}"?`)) return;
   state.patterns = state.patterns.filter(p => p.id !== id);
   ["recs", "matrices", "lastSyncedAt", "shotEvents", "notes", "feedback"].forEach(k => delete state[k][id]);
   if (state.activePatternId === id) state.activePatternId = state.patterns[0].id;
-  saveState();
-  closePatternModal();
-  renderAll();
-  showToast("Pattern deleted");
+  saveState(); closePatternModal(); renderAll(); showToast("Pattern deleted");
 }
 
-// ============================================================================
-// STRATEGY RENDER & FEEDBACK
-// ============================================================================
 function renderStrategy() {
   const patPills = document.getElementById("strategyPatternPills");
   if (!patPills) return;
   patPills.innerHTML = "";
   state.patterns.forEach(p => {
     const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pill" + (p.id === state.activePatternId ? " active" : "");
+    btn.type = "button"; btn.className = "pill" + (p.id === state.activePatternId ? " active" : "");
     btn.textContent = p.name;
-    btn.onclick = () => {
-      state.activePatternId = p.id;
-      state.selectedStrategySlotKey = null;
-      saveState();
-      renderAll();
-    };
+    btn.onclick = () => { state.activePatternId = p.id; state.selectedStrategySlotKey = null; saveState(); renderAll(); };
     patPills.appendChild(btn);
   });
-
   const activePat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  document.getElementById("activePatternSpecs").textContent = activePat
-    ? (activePat.specs || "Tap AI Sync to fetch lane telemetry & game plans.")
-    : "";
-
+  document.getElementById("activePatternSpecs").textContent = activePat ? (activePat.specs || "Tap AI Sync to fetch lane telemetry & game plans.") : "";
   const condPills = document.getElementById("strategyCondPills");
   condPills.innerHTML = "";
   CONDITIONS.forEach(c => {
     const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pill" + (c.id === state.activeCondition ? " active" : "");
+    btn.type = "button"; btn.className = "pill" + (c.id === state.activeCondition ? " active" : "");
     btn.textContent = c.label;
-    btn.onclick = () => {
-      state.activeCondition = c.id;
-      state.selectedStrategySlotKey = null;
-      saveState();
-      renderStrategy();
-    };
+    btn.onclick = () => { state.activeCondition = c.id; state.selectedStrategySlotKey = null; saveState(); renderStrategy(); };
     condPills.appendChild(btn);
   });
-
   const logs = (activePat && state.feedback[activePat.id]) || [];
   const fbBox = document.getElementById("patternFeedbackBox");
-  if (logs.length > 0) {
-    fbBox.style.display = "block";
-    document.getElementById("patternFeedbackText").textContent = logs.join(" | ");
-  } else {
-    fbBox.style.display = "none";
-  }
+  if (logs.length > 0) { fbBox.style.display = "block"; document.getElementById("patternFeedbackText").textContent = logs.join(" | "); }
+  else fbBox.style.display = "none";
 
   const cardsEl = document.getElementById("strategyCards");
   cardsEl.innerHTML = "";
   const patRecs = activePat ? state.recs[activePat.id] : null;
   const rows = patRecs && Array.isArray(patRecs[state.activeCondition]) ? patRecs[state.activeCondition] : [];
   const fallbackGrip = getDefaultFingerGrip(state.profile.style);
-
   if (!rows.length) {
     cardsEl.innerHTML = `<div class="card"><h3 class="card-title" style="font-size:18px;">No Synced Plan for ${escapeHtml(activePat ? activePat.name : "Pattern")} Yet</h3><p class="card-sub">Open AI Sync to generate tailored board lines, hand positions, and ball rankings for this pattern.</p><button type="button" class="btn btn-primary" onclick="switchTab('sync')">Go to AI Sync</button></div>`;
     return;
   }
-
   const defaultSlotKey = makeSlotKey((state.balls.find(b => b.id === rows[0][0]) || state.balls[0] || { id: "b1" }).id, 0);
   const activeSlotKey = state.selectedStrategySlotKey || defaultSlotKey;
 
   rows.forEach((r, idx) => {
     const ball = state.balls.find(b => b.id === r[0]) || state.balls[0];
     if (!ball) return;
-    const slotKey = makeSlotKey(ball.id, idx);
-    const safeSlotKey = escapeHtml(slotKey);
+    const slotKey = makeSlotKey(ball.id, idx), safeSlotKey = escapeHtml(slotKey);
     const accentHex = isValidHex(ball.color) ? ball.color : "#ea580c";
     const { r: cr, g: cg, b: cb } = hexToRgb(accentHex);
     const isSelectedCard = slotKey === activeSlotKey;
@@ -1280,74 +931,16 @@ function renderStrategy() {
     const matrixCell = state.matrices?.[activePat.id]?.[ball.id]?.[state.activeCondition];
     const axisDeg = normalizeAxisRotation(r[5], matrixCell?.axisDeg ?? 15);
     const clockDisplay = axisDegToClockDisplay(axisDeg, state.profile.hand);
-
-    const reactionButtonsHtml = SHOT_REACTIONS.map(rx => `
-      <button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','${escapeHtml(rx.logLabel)}','${rx.symptomId}')">${escapeHtml(rx.label)}</button>
-    `).join("");
+    const reactionButtonsHtml = SHOT_REACTIONS.map(rx => `<button type="button" class="pill" onclick="logShotReaction('${safeSlotKey}','${escapeHtml(rx.logLabel)}','${rx.symptomId}')">${escapeHtml(rx.label)}</button>`).join("");
 
     const card = document.createElement("div");
     card.className = `card strategy-card${isSelectedCard ? " synced" : ""}`;
-    card.dataset.slotKey = slotKey;
-    card.dataset.ballColor = accentHex;
-    card.setAttribute("role", "button");
-    card.setAttribute("tabindex", "0");
-    card.setAttribute("aria-pressed", isSelectedCard ? "true" : "false");
-    card.style.setProperty("--card-accent", accentHex);
-    card.style.setProperty("--card-glow", `rgba(${cr}, ${cg}, ${cb}, 0.22)`);
-
-    card.onclick = e => {
-      if (e.target.closest("input, button, textarea, select, label")) return;
-      selectStrategyCard(slotKey, ball.id);
-    };
-    card.onkeydown = e => {
-      if (e.target !== card) return;
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        selectStrategyCard(slotKey, ball.id);
-      }
-    };
-
-    card.innerHTML = `
-      <span class="rank-badge">${rankLabel}</span>
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
-        <div class="ball-thumb" style="width:44px;height:44px;">
-          ${ball.logoImg ? `<img src="${ball.logoImg}" alt="${escapeHtml(ball.name)}" />` : `<div class="ball-dot" style="background:${escapeHtml(accentHex)};"></div>`}
-        </div>
-        <div>
-          <div class="ball-name">${escapeHtml(ball.name)}</div>
-          <div style="font-size:13px;color:var(--muted);">${escapeHtml(ball.weight)}</div>
-        </div>
-      </div>
-      <ul class="setup-list">
-        <li><strong>Feet Alignment</strong><span>${escapeHtml(r[1] || "20 Board")}</span></li>
-        <li><strong>Target / Arrows</strong><span>${escapeHtml(r[2] || "10 Board")}</span></li>
-        <li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || fallbackGrip)}</span></li>
-        <li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li>
-        <li><strong>Hand Set Position</strong><span>${escapeHtml(clockDisplay)} (${axisDeg}°)</span></li>
-      </ul>
-      <div class="note-row">
-        <input
-          id="freeformFeedbackInput-${safeSlotKey}"
-          class="note-input"
-          type="text"
-          placeholder="Lane/shot note for ${escapeHtml(ball.name)}..."
-          onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeSlotKey}');}"
-        />
-        <button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeSlotKey}')">Save Note</button>
-      </div>
-      <hr class="card-divider" />
-      <div>
-        <span class="section-label">Shot Troubleshooter &amp; Reaction Log</span>
-        <div class="pill-row" style="margin-bottom:0;">${reactionButtonsHtml}</div>
-      </div>
-      <div class="pro-tip-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-          <strong>${escapeHtml(tipInfo.label)}:</strong>
-          ${tipInfo.badge ? `<span class="badge">${escapeHtml(tipInfo.badge)}</span>` : ""}
-        </div>
-        <div>${escapeHtml(tipInfo.text)}</div>
-      </div>
-    `;
+    card.dataset.slotKey = slotKey; card.dataset.ballColor = accentHex;
+    card.setAttribute("role", "button"); card.setAttribute("tabindex", "0"); card.setAttribute("aria-pressed", isSelectedCard ? "true" : "false");
+    card.style.setProperty("--card-accent", accentHex); card.style.setProperty("--card-glow", `rgba(${cr}, ${cg}, ${cb}, 0.22)`);
+    card.onclick = e => { if (!e.target.closest("input, button, textarea, select, label")) selectStrategyCard(slotKey, ball.id); };
+    card.onkeydown = e => { if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); selectStrategyCard(slotKey, ball.id); } };
+    card.innerHTML = `<span class="rank-badge">${rankLabel}</span><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;"><div class="ball-thumb" style="width:44px;height:44px;">${ball.logoImg ? `<img src="${ball.logoImg}" alt="${escapeHtml(ball.name)}" />` : `<div class="ball-dot" style="background:${escapeHtml(accentHex)};"></div>`}</div><div><div class="ball-name">${escapeHtml(ball.name)}</div><div style="font-size:13px;color:var(--muted);">${escapeHtml(ball.weight)}</div></div></div><ul class="setup-list"><li><strong>Feet Alignment</strong><span>${escapeHtml(r[1] || "20 Board")}</span></li><li><strong>Target / Arrows</strong><span>${escapeHtml(r[2] || "10 Board")}</span></li><li><strong>Finger / Grip</strong><span>${escapeHtml(r[3] || fallbackGrip)}</span></li><li><strong>Hand Release</strong><span>${escapeHtml(r[4] || "Behind ball")}</span></li><li><strong>Hand Set Position</strong><span>${escapeHtml(clockDisplay)} (${axisDeg}°)</span></li></ul><div class="note-row"><input id="freeformFeedbackInput-${safeSlotKey}" class="note-input" type="text" placeholder="Lane/shot note for ${escapeHtml(ball.name)}..." onkeydown="if(event.key==='Enter'){event.preventDefault();addFreeformFeedback('${safeSlotKey}');}" /><button type="button" class="btn btn-sm" onclick="addFreeformFeedback('${safeSlotKey}')">Save Note</button></div><hr class="card-divider" /><div><span class="section-label">Shot Troubleshooter &amp; Reaction Log</span><div class="pill-row" style="margin-bottom:0;">${reactionButtonsHtml}</div></div><div class="pro-tip-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;"><strong>${escapeHtml(tipInfo.label)}:</strong>${tipInfo.badge ? `<span class="badge">${escapeHtml(tipInfo.badge)}</span>` : ""}</div><div>${escapeHtml(tipInfo.text)}</div></div>`;
     cardsEl.appendChild(card);
   });
 }
@@ -1356,30 +949,13 @@ function addFreeformFeedback(slotKey) {
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
   const input = document.getElementById(`freeformFeedbackInput-${slotKey}`);
   if (!activePat || !input) return;
-
   const text = input.value.trim();
   if (!text) return showToast("Type a lane or shot note first");
-
-  const { ballId, slotIdx } = parseSlotKey(slotKey);
-  const patId = activePat.id;
-  const condId = state.activeCondition || "fresh";
+  const { ballId, slotIdx } = parseSlotKey(slotKey), patId = activePat.id, condId = state.activeCondition || "fresh";
   const ball = state.balls.find(b => b.id === ballId) || state.balls[0];
-
-  state.notes[patId] = [...(state.notes[patId] || []), {
-    ballId: ball ? ball.id : null,
-    slotKey: makeSlotKey(ball ? ball.id : ballId, slotIdx),
-    condition: condId,
-    text,
-    ts: Date.now()
-  }].slice(-20);
-
-  const ballPrefix = ball ? `${ball.name} ` : "";
-  state.feedback[patId] = [...(state.feedback[patId] || []), `${ballPrefix}(${condId}) Note: ${text}`].slice(-15);
-
-  input.value = "";
-  saveState();
-  renderStrategy();
-  showToast("Note saved for next sync");
+  state.notes[patId] = [...(state.notes[patId] || []), { ballId: ball ? ball.id : null, slotKey: makeSlotKey(ball ? ball.id : ballId, slotIdx), condition: condId, text, ts: Date.now() }].slice(-20);
+  state.feedback[patId] = [...(state.feedback[patId] || []), `${ball ? `${ball.name} ` : ""}(${condId}) Note: ${text}`].slice(-15);
+  input.value = ""; saveState(); renderStrategy(); showToast("Note saved for next sync");
 }
 
 function logShotReaction(slotKey, label, troubleId) {
@@ -1387,474 +963,205 @@ function logShotReaction(slotKey, label, troubleId) {
   const { ballId, slotIdx } = parseSlotKey(slotKey);
   const ball = state.balls.find(b => b.id === ballId);
   if (!activePat || !ball) return;
-
-  const patId = activePat.id;
-  const condId = state.activeCondition || "fresh";
-
+  const patId = activePat.id, condId = state.activeCondition || "fresh";
   state.feedback[patId] = [...(state.feedback[patId] || []), `${ball.name} (${condId}): ${label}`].slice(-15);
-  state.shotEvents[patId] = [...(state.shotEvents[patId] || []), {
-    ballId,
-    slotKey: makeSlotKey(ballId, slotIdx),
-    condition: condId,
-    symptomId: troubleId || "strike",
-    label,
-    ts: Date.now()
-  }].slice(-40);
-
+  state.shotEvents[patId] = [...(state.shotEvents[patId] || []), { ballId, slotKey: makeSlotKey(ballId, slotIdx), condition: condId, symptomId: troubleId || "strike", label, ts: Date.now() }].slice(-40);
   state.activeTroubleBallId = ballId;
-  saveState();
-  renderStrategy();
-  showToast(`Logged: ${label}`);
+  saveState(); renderStrategy(); showToast(`Logged: ${label}`);
 }
 
 function clearPatternFeedback() {
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
   if (!activePat) return;
-  delete state.feedback[activePat.id];
-  delete state.shotEvents[activePat.id];
-  delete state.notes[activePat.id];
-  saveState();
-  renderStrategy();
-  showToast("Pattern feedback cleared");
+  delete state.feedback[activePat.id]; delete state.shotEvents[activePat.id]; delete state.notes[activePat.id];
+  saveState(); renderStrategy(); showToast("Pattern feedback cleared");
 }
 
-// ============================================================================
-// AI SYNC, ENRICHMENT & SUPPORT
-// ============================================================================
 function renderSync() {
   const sel = document.getElementById("syncPatternSelect");
   if (!sel) return;
   sel.innerHTML = "";
   state.patterns.forEach(p => {
-    const opt = document.createElement("option");
-    opt.value = p.id;
-    opt.textContent = p.name;
-    if (p.id === state.activePatternId) opt.selected = true;
-    sel.appendChild(opt);
+    const opt = document.createElement("option"); opt.value = p.id; opt.textContent = p.name;
+    if (p.id === state.activePatternId) opt.selected = true; sel.appendChild(opt);
   });
-
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
   const badge = document.getElementById("syncStatusBadge");
   if (badge) badge.textContent = activePat && state.recs[activePat.id] ? "Synced & Cached Offline" : "Needs Sync";
-
   const byokKey = (localStorage.getItem(BYOK_KEY) || "").trim();
   const wrap = document.getElementById("byokSyncWrap");
   if (wrap) wrap.style.display = byokKey ? "block" : "none";
 }
 
-function onSyncPatternChange() {
-  state.activePatternId = document.getElementById("syncPatternSelect").value;
-  state.selectedStrategySlotKey = null;
-  saveState();
-  renderSync();
-}
-
-function clearAiJsonInput() {
-  const el = document.getElementById("aiJsonInput");
-  if (!el) return;
-  el.value = "";
-  showToast("Paste box cleared");
-}
-
-function isBallEnriched(ball) {
-  if (!ball) return false;
-  const prov = getBallProvenance(ball);
-  const hasCover = Boolean(String(ball.cover || "").trim()) && ball.cover !== "Unknown";
-  const hasSpecs = Boolean(String(ball.specs || "").trim());
-  const hasColors = Array.isArray(ball.colors) && ball.colors.length > 0;
-  return prov.source === "ai" && hasCover && hasSpecs && hasColors;
-}
-
-function shouldEnrichBall(ball, { force = false } = {}) {
-  if (!ball) return false;
-  if (force) return true;
-  return ballNeedsLookup(ball);
-}
+function onSyncPatternChange() { state.activePatternId = document.getElementById("syncPatternSelect").value; state.selectedStrategySlotKey = null; saveState(); renderSync(); }
+function clearAiJsonInput() { const el = document.getElementById("aiJsonInput"); if (el) { el.value = ""; showToast("Paste box cleared"); } }
+function shouldEnrichBall(ball, { force = false } = {}) { return !ball ? false : (force || ballNeedsLookup(ball)); }
 
 function mergeBallEnrichment(target, incoming, { force = false } = {}) {
   if (!target || !incoming) return false;
-  let unverifiedSpec = false;
-  let appliedAny = false;
-
-  if (incoming.name && (force || !target.name)) {
-    target.name = String(incoming.name).trim();
-    appliedAny = true;
-  }
-  if (incoming.cover && (force || !target.cover || target.cover === "Unknown")) {
-    target.cover = String(incoming.cover).trim();
-    appliedAny = true;
-  }
+  let unverifiedSpec = false, appliedAny = false;
+  if (incoming.name && (force || !target.name)) { target.name = String(incoming.name).trim(); appliedAny = true; }
+  if (incoming.cover && (force || !target.cover || target.cover === "Unknown")) { target.cover = String(incoming.cover).trim(); appliedAny = true; }
   if (typeof incoming.specs === "string" && incoming.specs.trim() && (force || !target.specs)) {
     const meta = normalizeBallSpecs({ specs: incoming.specs });
-    if (!meta.flags.includes("diff_exceeds_usbc_max")) {
-      target.specs = incoming.specs.trim();
-      appliedAny = true;
-    } else {
-      unverifiedSpec = true;
-    }
+    if (!meta.flags.includes("diff_exceeds_usbc_max")) { target.specs = incoming.specs.trim(); appliedAny = true; } else unverifiedSpec = true;
   }
-  if (Array.isArray(incoming.colors) && incoming.colors.length) {
-    const hasExistingPalette = Array.isArray(target.colors) && target.colors.length > 0;
-    if (force || !hasExistingPalette) {
-      const merged = normalizeHexList(incoming.colors, target.color, target.colorLocked);
-      if (merged.length) {
-        target.colors = merged;
-        if (!target.colorLocked) target.color = merged[0];
-        appliedAny = true;
-      }
-    }
+  if (Array.isArray(incoming.colors) && incoming.colors.length && (force || !(Array.isArray(target.colors) && target.colors.length))) {
+    const merged = normalizeHexList(incoming.colors, target.color, target.colorLocked);
+    if (merged.length) { target.colors = merged; if (!target.colorLocked) target.color = merged[0]; appliedAny = true; }
   }
-
-  if (appliedAny) {
-    target.enrichmentSource = "ai";
-    target.enrichedAt = Date.now();
-  }
+  if (appliedAny) { target.enrichmentSource = "ai"; target.enrichedAt = Date.now(); }
   return unverifiedSpec;
 }
 
-function isPatternEnriched(pattern) {
-  if (!pattern) return false;
-  const prov = getPatternProvenance(pattern);
-  const specs = String(pattern.specs || "").trim();
-  return prov.source === "ai" && specs.length >= 12 && !/pending|unknown/i.test(specs);
-}
+function stopSyncPhraseRotator() { if (syncPhraseTimer) { clearInterval(syncPhraseTimer); syncPhraseTimer = null; } }
 
 function setSyncBusyUi(busy, message = "") {
-  const btn = document.getElementById("byokAutoSyncBtn");
-  const statusEl = document.getElementById("aiSyncStatus");
-
+  const btn = document.getElementById("byokAutoSyncBtn"), statusEl = document.getElementById("aiSyncStatus");
   if (btn) {
-    if (!btn.dataset.origLabel) {
-      btn.dataset.origLabel = btn.textContent?.trim() || "Auto-Sync Selected Pattern Now";
-    }
-    btn.disabled = Boolean(busy);
-    btn.setAttribute("aria-busy", busy ? "true" : "false");
-    btn.textContent = busy ? "Ball Returning from Back..." : btn.dataset.origLabel;
+    if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent?.trim() || "Auto-Sync Selected Pattern Now";
+    btn.disabled = Boolean(busy); btn.setAttribute("aria-busy", busy ? "true" : "false");
+    btn.textContent = busy ? (message || "Syncing…") : btn.dataset.origLabel;
   }
-
+  stopSyncPhraseRotator();
   if (!statusEl) return;
-
   if (busy) {
-    statusEl.innerHTML = `
-      <span class="ball-return-track" aria-hidden="true">
-        <span class="ball-return-sphere"></span>
-      </span>
-      <span class="sync-status-text"></span>
-    `;
+    syncPhraseIndex = 0;
+    statusEl.innerHTML = `<span class="ball-return-track" aria-hidden="true"><span class="ball-return-sphere"></span></span><span class="sync-status-text"></span><div class="sync-time-note">May take between 1-3 minutes to complete sync.</div>`;
     const label = statusEl.querySelector(".sync-status-text");
-    if (label) label.textContent = message || "Thinking… no extra requests while active.";
-  } else if (message) {
-    statusEl.textContent = message;
-  }
+    const updatePhrase = () => { if (label) label.textContent = SYNC_PHRASES[syncPhraseIndex++ % SYNC_PHRASES.length]; };
+    updatePhrase(); syncPhraseTimer = setInterval(updatePhrase, 2400);
+  } else if (message) statusEl.textContent = message;
 }
 
 function sleepWithJitter(attempt) {
-  const exp = Math.min(BYOK_RETRY_CAP_MS, BYOK_RETRY_BASE_MS * Math.pow(2, attempt));
-  const jitter = Math.floor(Math.random() * 250);
-  return new Promise(resolve => setTimeout(resolve, exp + jitter));
+  return new Promise(resolve => setTimeout(resolve, Math.min(BYOK_RETRY_CAP_MS, BYOK_RETRY_BASE_MS * Math.pow(2, attempt)) + Math.floor(Math.random() * 250)));
 }
-
-function isTransientHttpError(status) {
-  return status === 429 || status === 503;
-}
-
-function isTransientNetworkError(err) {
-  if (!err) return false;
-  if (err.name === "AbortError" || err.name === "TimeoutError") return true;
-  if (err instanceof TypeError) return true;
-  return /network|timeout|fetch|econnreset|etimedout/i.test(String(err.message || ""));
-}
+function isTransientHttpError(status) { return status === 429 || status === 503; }
+function isTransientNetworkError(err) { return !err ? false : (err.name === "AbortError" || err.name === "TimeoutError" || err instanceof TypeError || /network|timeout|fetch|econnreset|etimedout/i.test(String(err.message || ""))); }
 
 function renderByokFallbackAction(containerId = "aiSyncStatus") {
   const el = document.getElementById(containerId);
-  if (!el) return;
-  el.innerHTML = `
-    <span class="sync-err">Auto-sync failed. Your pasted text is preserved.</span>
-    <button type="button" class="btn-secondary btn-sm" onclick="copyAndOpenAI()">
-      Copy Prompt &amp; Open AI
-    </button>
-  `;
+  if (el) el.innerHTML = `<span class="sync-err">Auto-sync failed. Your pasted text is preserved.</span><button type="button" class="btn-secondary btn-sm" onclick="copyAndOpenAI()">Copy Prompt &amp; Open AI</button>`;
 }
 
 function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } = {}) {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prof = state.profile;
   const ballLines = state.balls.map(b => {
-    const meta = normalizeBallSpecs(b);
-    const prov = getBallProvenance(b);
+    const meta = normalizeBallSpecs(b), prov = getBallProvenance(b);
     return `- id:"${b.id}", name:"${b.name}", weight:"${b.weight}", cover:"${b.cover || "unknown"}", specs:"${b.specs || "unknown"}", source:"${prov.source || "none"}", pin:"${b.pin}", layout:"${meta.layoutStatus === "layout_unknown" ? "layout_unknown" : b.layout}", specFlags:[${meta.flags.map(f => `"${f}"`).join(",")}]`;
   }).join("\n");
   const fbLogs = (pat && state.feedback[pat.id]) || [];
-  const fbSection = fbLogs.length
-    ? `\nSession Feedback on This Pattern (reevaluate lines & ball order to fix these reactions):\n${fbLogs.join("; ")}`
-    : "";
-
-  const countRule = state.balls.length === 1
-    ? "Since the bowler has 1 ball, return 3 distinct line/angle options for that ball in each condition array."
-    : "Rank up to Top 3 balls from the arsenal for each condition.";
-
-  const gripRule = prof.style === "Two-Handed"
-    ? 'For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance (e.g. "Index slight spread, pinky tucked, steady off-hand support").'
-    : 'For "fingerGrip", specifically state index finger and pinky finger position (e.g. "Index spread, pinky tucked" or "Index & pinky spread").';
-
+  const fbSection = fbLogs.length ? `\nSession Feedback on This Pattern (reevaluate lines & ball order to fix these reactions):\n${fbLogs.join("; ")}` : "";
+  const countRule = state.balls.length === 1 ? "Since the bowler has 1 ball, return 3 distinct line/angle options for that ball in each condition array." : "Rank up to Top 3 balls from the arsenal for each condition.";
+  const gripRule = prof.style === "Two-Handed" ? 'For "fingerGrip", give a two-handed index and pinky cue plus off-hand support guidance.' : 'For "fingerGrip", specifically state index finger and pinky finger position.';
   const schemaObj = {
-    recs: {
-      fresh: [["b1", "<feet>", "<target>", "<finger/grip>", "<hand release>", 15, "<tip>"]],
-      transition: [],
-      burn: [],
-      carrydown: [],
-      crankers: []
-    },
+    recs: { fresh: [["b1", "<feet>", "<target>", "<finger/grip>", "<hand release>", 15, "<tip>"]], transition: [], burn: [], carrydown: [], crankers: [] },
     ...(includeBalls ? { balls: [{ id: "b1", name: "Official Name", cover: "Coverstock", specs: "RG • Diff", colors: ["#hex1", "#hex2", "#hex3"] }] } : {}),
     ...(includePattern ? { pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" } } : {})
   };
-
-  // Ordered for instruction salience: physics/tuple/rotation/JSON rules first, optional metadata enrichment last.
   const rules = [
     "No unescaped double quotes inside string values.",
-    `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition (including a bailout/control option on transition). Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","axisRotationDeg","proTip"]. ${gripRule}`,
-    'Axis rotation (index 5) MUST be a number from -30 to 45 (degrees of axis rotation; -30 = opposite/inside tilt, 0 = straight up the back, 45 = strong rotation). NEVER return clock times.',
-    "Match & rank by physics hierarchy: Match oil (volume, length, transition) and bowler profile/feedback first; tie-break by RG/diff, weight, and pin/layout.",
-    'Honor data-integrity flags: Respect specFlags—flag impossible specs (e.g., diff > 0.060) as unverified, and treat "layout_unknown" as approximate rather than tuned.',
-    ...(includePattern
-      ? [
-          'Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" (no addresses, phone numbers, or venue contact info).'
-        ]
-      : []),
-    ...(includeBalls
-      ? [
-          'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).',
-          'Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included (e.g., "stone street AMF woodstock"), format as "Pattern Name - Center Name".'
-        ]
-      : [])
+    `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition. Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","axisRotationDeg","proTip"]. ${gripRule}`,
+    'Axis rotation (index 5) MUST be a number from -30 to 45. NEVER return clock times.',
+    "Match & rank by physics hierarchy: Match oil and bowler profile/feedback first; tie-break by RG/diff, weight, and pin/layout.",
+    'Honor data-integrity flags: Respect specFlags—flag impossible specs as unverified, and treat "layout_unknown" as approximate.',
+    ...(includePattern ? ['Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>".'] : []),
+    ...(includeBalls ? ['Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex palette in "colors".', 'Standardize names & center format: Auto-spellcheck names; format as "Pattern Name - Center Name".'] : [])
   ];
-
-  const rulesText = rules.map((r, i) => `${i + 1}. ${r}`).join("\n");
-
-  return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
-
-Bowler: ${prof.hand} ${prof.style}, ${prof.speed} mph, ${prof.rev} RPM${prof.pap ? `, PAP ${prof.pap}` : ""}
-Target Oil Pattern: id="${pat.id}", name="${pat.name}", currentSpecs="${pat.specs || "lookup"}"
-Arsenal:
-${ballLines}${fbSection}
-
-Rules:
-${rulesText}
-
-Exact JSON Schema:
-${JSON.stringify(schemaObj)}`;
+  return `You are an expert USBC Silver/Gold bowling coach. Output ONLY valid minified JSON with NO markdown fences.\n\nBowler: ${prof.hand} ${prof.style}, ${prof.speed} mph, ${prof.rev} RPM${prof.pap ? `, PAP ${prof.pap}` : ""}\nTarget Oil Pattern: id="${pat.id}", name="${pat.name}", currentSpecs="${pat.specs || "lookup"}"\nArsenal:\n${ballLines}${fbSection}\n\nRules:\n${rules.map((r, i) => `${i + 1}. ${r}`).join("\n")}\n\nExact JSON Schema:\n${JSON.stringify(schemaObj)}`;
 }
 
 function copyPromptOnly() {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  const prompt = buildPatternSyncPrompt({
-    includeBalls: state.balls.some(b => shouldEnrichBall(b)),
-    includePattern: patternNeedsLookup(pat)
-  });
-  copyText(prompt, "Prompt copied to clipboard");
+  copyText(buildPatternSyncPrompt({ includeBalls: state.balls.some(b => shouldEnrichBall(b)), includePattern: patternNeedsLookup(pat) }), "Prompt copied to clipboard");
 }
 
 function copyAndOpenAI(provider) {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  const prompt = buildPatternSyncPrompt({
-    includeBalls: state.balls.some(b => shouldEnrichBall(b)),
-    includePattern: patternNeedsLookup(pat)
-  });
-  state.activeTab = "sync";
-  saveState();
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(prompt).catch(() => {});
-  }
-  const url = provider === "chatgpt" ? "https://chatgpt.com/" : "https://www.google.com/search?udm=50";
+  const prompt = buildPatternSyncPrompt({ includeBalls: state.balls.some(b => shouldEnrichBall(b)), includePattern: patternNeedsLookup(pat) });
+  state.activeTab = "sync"; saveState();
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(prompt).catch(() => {});
   const a = document.createElement("a");
-  a.href = url;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  a.href = provider === "chatgpt" ? "https://chatgpt.com/" : "https://www.google.com/search?udm=50";
+  a.target = "_blank"; a.rel = "noopener noreferrer";
+  document.body.appendChild(a); a.click(); a.remove();
   showToast("Prompt copied! Paste into AI tab, then return here.");
 }
 
 function getCachedByokModel() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(BYOK_MODEL_CACHE_KEY) || "null");
-    if (raw?.model && Date.now() - raw.ts < BYOK_MODEL_TTL_MS) return raw.model;
-  } catch (_) {}
+  try { const raw = JSON.parse(localStorage.getItem(BYOK_MODEL_CACHE_KEY) || "null"); if (raw?.model && Date.now() - raw.ts < BYOK_MODEL_TTL_MS) return raw.model; } catch (_) {}
   return null;
 }
-
-function setCachedByokModel(model) {
-  try {
-    localStorage.setItem(BYOK_MODEL_CACHE_KEY, JSON.stringify({ model, ts: Date.now() }));
-  } catch (_) {}
-}
+function setCachedByokModel(model) { try { localStorage.setItem(BYOK_MODEL_CACHE_KEY, JSON.stringify({ model, ts: Date.now() })); } catch (_) {} }
 
 async function fetchWithTimeout(url, options, timeoutMs = BYOK_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(new DOMException("Auto-Sync timed out", "TimeoutError")),
-    timeoutMs
-  );
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+  const timer = setTimeout(() => controller.abort(new DOMException("Auto-Sync timed out", "TimeoutError")), timeoutMs);
+  try { return await fetch(url, { ...options, signal: controller.signal }); } finally { clearTimeout(timer); }
 }
 
 async function callGeminiJsonOnce(model, key, prompt, inlineImage = null, timeoutMs = BYOK_TIMEOUT_MS) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const parts = [{ text: prompt }];
-  if (inlineImage?.data && inlineImage?.mimeType) {
-    parts.push({ inline_data: { mime_type: inlineImage.mimeType, data: inlineImage.data } });
-  }
-
-  const payload = JSON.stringify({
-    contents: [{ parts }],
-    generationConfig: { responseMimeType: "application/json", temperature: BYOK_TEMPERATURE }
-  });
-
-  const res = await fetchWithTimeout(
-    url,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: payload
-    },
-    timeoutMs
-  );
-
+  if (inlineImage?.data && inlineImage?.mimeType) parts.push({ inline_data: { mime_type: inlineImage.mimeType, data: inlineImage.data } });
+  const res = await fetchWithTimeout(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: BYOK_TEMPERATURE } }) }, timeoutMs);
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
-    try {
-      const errJson = await res.json();
-      if (errJson?.error?.message) detail = `${res.status}: ${errJson.error.message}`;
-    } catch (_) {}
-    const err = new Error(`${model} -> ${detail}`);
-    err.status = res.status;
-    err.retryable = isTransientHttpError(res.status);
-    throw err;
+    try { const errJson = await res.json(); if (errJson?.error?.message) detail = `${res.status}: ${errJson.error.message}`; } catch (_) {}
+    const err = new Error(`${model} -> ${detail}`); err.status = res.status; err.retryable = isTransientHttpError(res.status); throw err;
   }
-
   const data = await res.json();
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  if (!rawText) {
-    const err = new Error(`${model} -> Empty response`);
-    err.retryable = false;
-    throw err;
-  }
-
+  if (!rawText) { const err = new Error(`${model} -> Empty response`); err.retryable = false; throw err; }
   const cleaned = sliceRootJSON(rawText);
-  if (!cleaned) {
-    const err = new Error(`${model} -> No JSON object found`);
-    err.retryable = false;
-    err.rawText = rawText;
-    throw err;
-  }
-
-  try {
-    return { parsed: JSON.parse(cleaned), rawText };
-  } catch (parseErr) {
-    const err = new Error(`${model} -> Invalid JSON: ${parseErr.message}`);
-    err.retryable = false;
-    err.rawText = rawText;
-    throw err;
-  }
+  if (!cleaned) { const err = new Error(`${model} -> No JSON object found`); err.retryable = false; err.rawText = rawText; throw err; }
+  try { return { parsed: JSON.parse(cleaned), rawText }; } catch (parseErr) { const err = new Error(`${model} -> Invalid JSON: ${parseErr.message}`); err.retryable = false; err.rawText = rawText; throw err; }
 }
 
 async function callGeminiJsonWithRetry(prompt, inlineImage = null, { requireKey = false, onAttempt = null } = {}) {
   const key = (localStorage.getItem(BYOK_KEY) || "").trim();
-  if (!key) {
-    if (requireKey) throw new Error("Missing Gemini API key.");
-    return null;
-  }
-
+  if (!key) { if (requireKey) throw new Error("Missing Gemini API key."); return null; }
   const model = getCachedByokModel() || BYOK_DEFAULT_MODEL;
   let lastErr = null;
-
   for (let attempt = 0; attempt < BYOK_MAX_ATTEMPTS; attempt++) {
     if (typeof onAttempt === "function") onAttempt(attempt, model);
-    try {
-      const out = await callGeminiJsonOnce(model, key, prompt, inlineImage);
-      setCachedByokModel(model);
-      return out;
-    } catch (err) {
+    try { const out = await callGeminiJsonOnce(model, key, prompt, inlineImage); setCachedByokModel(model); return out; }
+    catch (err) {
       lastErr = err;
-      const status = err?.status;
-
-      if (status === 400 || status === 401 || status === 403) {
-        throw err;
-      }
-
-      const canRetry = err?.retryable || isTransientNetworkError(err);
-      if (!canRetry || attempt === BYOK_MAX_ATTEMPTS - 1) {
-        throw err;
-      }
-
+      if (err?.status === 400 || err?.status === 401 || err?.status === 403 || !(err?.retryable || isTransientNetworkError(err)) || attempt === BYOK_MAX_ATTEMPTS - 1) throw err;
       await sleepWithJitter(attempt);
     }
   }
-
   throw lastErr || new Error("BYOK request failed.");
 }
 
 async function enrichBallOnSave(ballId, { force = false } = {}) {
   const ball = state.balls.find(b => b.id === ballId);
-  if (!ball || !(localStorage.getItem(BYOK_KEY) || "").trim()) return;
-  if (!shouldEnrichBall(ball, { force })) return;
-
+  if (!ball || !(localStorage.getItem(BYOK_KEY) || "").trim() || !shouldEnrichBall(ball, { force })) return;
   try {
-    const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}`;
-    const result = await callGeminiJsonWithRetry(prompt);
-    const data = result?.parsed;
+    const res = await callGeminiJsonWithRetry(`Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}`);
     const target = state.balls.find(b => b.id === ballId);
-    if (!target || !data) return;
-
-    mergeBallEnrichment(target, data, { force });
-
-    refreshAllMatrices();
-    saveState();
-    renderArsenal();
-    showToast(`Enriched ${target.name}`);
-  } catch (err) {
-    console.warn("Ball auto-enrich skipped:", err);
-  }
+    if (!target || !res?.parsed) return;
+    mergeBallEnrichment(target, res.parsed, { force });
+    refreshAllMatrices(); saveState(); renderArsenal(); showToast(`Enriched ${target.name}`);
+  } catch (err) { console.warn("Ball auto-enrich skipped:", err); }
 }
 
 async function enrichPatternOnSave(patternId, { force = false } = {}) {
   const pat = state.patterns.find(p => p.id === patternId);
-  if (!pat || !(localStorage.getItem(BYOK_KEY) || "").trim()) return;
-  if (!force && !patternNeedsLookup(pat)) return;
-
+  if (!pat || !(localStorage.getItem(BYOK_KEY) || "").trim() || (!force && !patternNeedsLookup(pat))) return;
   try {
-    const prompt = `Bowling oil pattern lookup for "${pat.name}". Return ONLY JSON: {"name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"}`;
-    const result = await callGeminiJsonWithRetry(prompt);
-    const data = result?.parsed;
+    const res = await callGeminiJsonWithRetry(`Bowling oil pattern lookup for "${pat.name}". Return ONLY JSON: {"name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"}`);
     const target = state.patterns.find(p => p.id === patternId);
-    if (!target || !data) return;
-
+    if (!target || !res?.parsed) return;
     let applied = false;
-    if (data.name && (force || !target.name)) {
-      target.name = String(data.name).trim();
-      applied = true;
-    }
-    if (data.specs && (force || patternNeedsLookup(target))) {
-      target.specs = String(data.specs).trim();
-      applied = true;
-    }
-    if (applied) {
-      target.enrichmentSource = "ai";
-      target.enrichedAt = Date.now();
-    }
-
-    saveState();
-    renderArsenal();
-    renderStrategy();
-    showToast(`Enriched ${target.name}`);
-  } catch (err) {
-    console.warn("Pattern auto-enrich skipped:", err);
-  }
+    if (res.parsed.name && (force || !target.name)) { target.name = String(res.parsed.name).trim(); applied = true; }
+    if (res.parsed.specs && (force || patternNeedsLookup(target))) { target.specs = String(res.parsed.specs).trim(); applied = true; }
+    if (applied) { target.enrichmentSource = "ai"; target.enrichedAt = Date.now(); }
+    saveState(); renderArsenal(); renderStrategy(); showToast(`Enriched ${target.name}`);
+  } catch (err) { console.warn("Pattern auto-enrich skipped:", err); }
 }
 
 function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
@@ -1862,171 +1169,69 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
   if (typeof rawOrParsed === "string") {
     const cleaned = sliceRootJSON(rawOrParsed);
     if (!cleaned) return { ok: false, reason: "No JSON object found in response." };
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch (err) {
-      return { ok: false, reason: `Invalid JSON: ${err.message}` };
-    }
+    try { parsed = JSON.parse(cleaned); } catch (err) { return { ok: false, reason: `Invalid JSON: ${err.message}` }; }
   }
-
-  if (!parsed || typeof parsed !== "object") {
-    return { ok: false, reason: "Payload root must be a JSON object." };
-  }
-  if (!targetPattern) {
-    return { ok: false, reason: "No active oil pattern selected." };
-  }
-
+  if (!parsed || typeof parsed !== "object") return { ok: false, reason: "Payload root must be a JSON object." };
+  if (!targetPattern) return { ok: false, reason: "No active oil pattern selected." };
   const recs = parsed.recs;
-  if (!recs || typeof recs !== "object") {
-    return { ok: false, reason: "Missing recs object." };
-  }
-
-  const validConditions = CONDITIONS.map(c => c.id).filter(
-    key => Array.isArray(recs[key]) && recs[key].length > 0
-  );
-  if (validConditions.length === 0) {
-    return { ok: false, reason: "No non-empty condition arrays in recs." };
-  }
-
-  if (parsed.balls !== undefined && !Array.isArray(parsed.balls)) {
-    return { ok: false, reason: "Malformed balls array." };
-  }
-
+  if (!recs || typeof recs !== "object") return { ok: false, reason: "Missing recs object." };
+  const validConditions = CONDITIONS.map(c => c.id).filter(key => Array.isArray(recs[key]) && recs[key].length > 0);
+  if (!validConditions.length) return { ok: false, reason: "No non-empty condition arrays in recs." };
+  if (parsed.balls !== undefined && !Array.isArray(parsed.balls)) return { ok: false, reason: "Malformed balls array." };
   const normalizedRecs = {};
-  for (const key of validConditions) {
-    normalizedRecs[key] = recs[key].slice(0, 7).map(row => canonicalizeRecRow(row, state.profile));
-  }
-
+  for (const key of validConditions) normalizedRecs[key] = recs[key].slice(0, 7).map(row => canonicalizeRecRow(row, state.profile));
   const ballUpdates = [];
   if (Array.isArray(parsed.balls)) {
     for (const incoming of parsed.balls) {
       if (!incoming || typeof incoming !== "object") continue;
-      const match = balls.find(
-        b => b.id === incoming.id ||
-          (incoming.name && b.name.toLowerCase() === String(incoming.name).trim().toLowerCase())
-      );
+      const match = balls.find(b => b.id === incoming.id || (incoming.name && b.name.toLowerCase() === String(incoming.name).trim().toLowerCase()));
       if (match) ballUpdates.push({ target: match, incoming });
     }
   }
-
-  return {
-    ok: true,
-    data: {
-      parsed,
-      recs: normalizedRecs,
-      ballUpdates
-    }
-  };
+  return { ok: true, data: { parsed, recs: normalizedRecs, ballUpdates } };
 }
 
 function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } = {}) {
   const { parsed, recs, ballUpdates } = checkData;
   let unverifiedSpecCount = 0;
-
-  for (const { target, incoming } of ballUpdates) {
-    if (mergeBallEnrichment(target, incoming, { force: false })) {
-      unverifiedSpecCount += 1;
-    }
-  }
-
+  for (const { target, incoming } of ballUpdates) if (mergeBallEnrichment(target, incoming, { force: false })) unverifiedSpecCount += 1;
   if (parsed.pattern && typeof parsed.pattern === "object") {
     let patApplied = false;
-    if (parsed.pattern.name) {
-      targetPat.name = String(parsed.pattern.name).trim();
-      patApplied = true;
-    }
-    if (parsed.pattern.specs) {
-      targetPat.specs = String(parsed.pattern.specs).trim();
-      patApplied = true;
-    }
-    if (patApplied) {
-      targetPat.enrichmentSource = "ai";
-      targetPat.enrichedAt = Date.now();
-    }
+    if (parsed.pattern.name) { targetPat.name = String(parsed.pattern.name).trim(); patApplied = true; }
+    if (parsed.pattern.specs) { targetPat.specs = String(parsed.pattern.specs).trim(); patApplied = true; }
+    if (patApplied) { targetPat.enrichmentSource = "ai"; targetPat.enrichedAt = Date.now(); }
   }
-
   state.recs[targetPat.id] = { ...(state.recs[targetPat.id] || {}), ...recs };
   state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
   state.lastSyncedAt[targetPat.id] = Date.now();
-  state.activePatternId = targetPat.id;
-  state.selectedStrategySlotKey = null;
-
-  if (clearInput) {
-    const inputEl = document.getElementById("aiJsonInput");
-    if (inputEl) inputEl.value = "";
-  }
-
-  saveState();
-  switchTab("strategy");
-  showToast(
-    unverifiedSpecCount
-      ? `Synced ${targetPat.name} (${unverifiedSpecCount} unverified spec skipped)`
-      : `Synced & cached ${targetPat.name}!`
-  );
+  state.activePatternId = targetPat.id; state.selectedStrategySlotKey = null;
+  if (clearInput) { const inputEl = document.getElementById("aiJsonInput"); if (inputEl) inputEl.value = ""; }
+  saveState(); switchTab("strategy");
+  showToast(unverifiedSpecCount ? `Synced ${targetPat.name} (${unverifiedSpecCount} unverified spec skipped)` : `Synced & cached ${targetPat.name}!`);
 }
 
 async function runByokAutoSync({ forceReenrich = false } = {}) {
-  if (byokSyncInFlight) {
-    return showToast("Sync already in progress");
-  }
-
+  if (byokSyncInFlight) return showToast("Sync already in progress");
   const key = (localStorage.getItem(BYOK_KEY) || "").trim();
-  if (!key) {
-    renderByokFallbackAction();
-    return showToast("Save a Gemini API key in Profile first");
-  }
-
+  if (!key) { renderByokFallbackAction(); return showToast("Save a Gemini API key in Profile first"); }
   const targetPat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   if (!targetPat) return showToast("Select an oil pattern first");
-
-  byokSyncInFlight = true;
-  setSyncBusyUi(true, "Thinking… no extra requests while active.");
-
+  byokSyncInFlight = true; setSyncBusyUi(true, "Syncing…");
   const inputEl = document.getElementById("aiJsonInput");
-  const prompt = buildPatternSyncPrompt({
-    includeBalls: forceReenrich || state.balls.some(b => shouldEnrichBall(b)),
-    includePattern: forceReenrich || patternNeedsLookup(targetPat)
-  });
-
+  const prompt = buildPatternSyncPrompt({ includeBalls: forceReenrich || state.balls.some(b => shouldEnrichBall(b)), includePattern: forceReenrich || patternNeedsLookup(targetPat) });
   try {
-    const result = await callGeminiJsonWithRetry(prompt, null, {
-      requireKey: true,
-      onAttempt: (attempt, model) => {
-        const msg = attempt === 0
-          ? `Syncing (${model})… no extra requests while active.`
-          : `Retrying (${model})… no extra requests while active.`;
-        setSyncBusyUi(true, msg);
-      }
-    });
-
+    const result = await callGeminiJsonWithRetry(prompt, null, { requireKey: true, onAttempt: attempt => setSyncBusyUi(true, attempt === 0 ? "Syncing…" : "Retrying…") });
     if (inputEl && result?.rawText) inputEl.value = result.rawText;
-
     const check = validateAiPayload(result?.parsed, targetPat, state.balls);
-    if (!check.ok) {
-      setSyncBusyUi(false);
-      renderByokFallbackAction();
-      showToast(`Sync rejected: ${check.reason}`);
-      return;
-    }
-
-    commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
-    setSyncBusyUi(false);
+    if (!check.ok) { setSyncBusyUi(false); renderByokFallbackAction(); showToast(`Sync rejected: ${check.reason}`); return; }
+    commitValidatedAiPayload(check.data, targetPat, { clearInput: true }); setSyncBusyUi(false);
   } catch (err) {
     console.error("BYOK Auto-Sync error:", err);
     if (err?.rawText && inputEl) inputEl.value = err.rawText;
-    setSyncBusyUi(false);
-    renderByokFallbackAction();
-    const msg = err?.status === 401 || err?.status === 403
-      ? "Invalid API key (not retried)"
-      : err?.status === 400
-        ? "Bad request/schema (not retried)"
-        : (err?.name === "AbortError" || err?.name === "TimeoutError")
-          ? "Request timed out"
-          : (err?.message || "Auto-sync failed");
+    setSyncBusyUi(false); renderByokFallbackAction();
+    const msg = err?.status === 401 || err?.status === 403 ? "Invalid API key (not retried)" : err?.status === 400 ? "Bad request/schema (not retried)" : (err?.name === "AbortError" || err?.name === "TimeoutError") ? "Request timed out" : (err?.message || "Auto-sync failed");
     showToast(`Auto-Sync failed: ${msg}`);
-  } finally {
-    byokSyncInFlight = false;
-  }
+  } finally { byokSyncInFlight = false; }
 }
 
 function applyAIJson() {
@@ -2035,22 +1240,11 @@ function applyAIJson() {
   const patIdMatch = (() => {
     const cleaned = sliceRootJSON(raw);
     if (!cleaned) return null;
-    try {
-      const obj = JSON.parse(cleaned);
-      return obj?.pattern?.id || state.activePatternId;
-    } catch (_) {
-      return state.activePatternId;
-    }
+    try { return JSON.parse(cleaned)?.pattern?.id || state.activePatternId; } catch (_) { return state.activePatternId; }
   })();
-
   const targetPat = state.patterns.find(p => p.id === patIdMatch) || state.patterns.find(p => p.id === state.activePatternId);
   const check = validateAiPayload(raw, targetPat, state.balls);
-  if (!check.ok) {
-    renderByokFallbackAction();
-    showToast(`Could not apply JSON: ${check.reason}`);
-    return false;
-  }
-
+  if (!check.ok) { renderByokFallbackAction(); showToast(`Could not apply JSON: ${check.reason}`); return false; }
   commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
   return true;
 }
@@ -2061,61 +1255,35 @@ function toggleQrGrid() {
   const isHidden = grid.style.display === "none";
   grid.style.display = isHidden ? "grid" : "none";
   if (isHidden) {
-    const ppEl = document.getElementById("paypalQrImg");
-    const caEl = document.getElementById("cashappQrImg");
-    if (ppEl && !ppEl.src) {
-      ppEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(SUPPORT_LINKS.paypalQr)}`;
-    }
-    if (caEl && !caEl.src) {
-      caEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(SUPPORT_LINKS.cashappUrl)}`;
-    }
+    const ppEl = document.getElementById("paypalQrImg"), caEl = document.getElementById("cashappQrImg");
+    if (ppEl && !ppEl.src) ppEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(SUPPORT_LINKS.paypalQr)}`;
+    if (caEl && !caEl.src) caEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(SUPPORT_LINKS.cashappUrl)}`;
   }
 }
 
 function shareApp() {
-  const shareData = {
-    title: "StrikeLab Pro",
-    text: "Check out StrikeLab Pro — free AI bowling arsenal & oil pattern line assistant!",
-    url: window.location.href
-  };
-  if (navigator.share) navigator.share(shareData).catch(() => {});
-  else copyText(window.location.href, "App link copied to share!");
+  const shareData = { title: "StrikeLab Pro", text: "Check out StrikeLab Pro — free AI bowling arsenal & oil pattern line assistant!", url: window.location.href };
+  if (navigator.share) navigator.share(shareData).catch(() => {}); else copyText(window.location.href, "App link copied to share!");
 }
 
 function bindModalKeyboardLift() {
   const vv = window.visualViewport;
   if (!vv) return;
-
   let rafId = 0;
   const update = () => {
     rafId = 0;
     const rawKb = Math.round(window.innerHeight - vv.height - vv.offsetTop);
-    const kbHeight = rawKb > 40 ? rawKb : 0;
-    document.documentElement.style.setProperty("--kb-offset", `${kbHeight}px`);
+    document.documentElement.style.setProperty("--kb-offset", `${rawKb > 40 ? rawKb : 0}px`);
     document.documentElement.style.setProperty("--vvh", `${(vv.height * 0.01).toFixed(3)}px`);
   };
-
-  const schedule = () => {
-    if (!rafId) rafId = requestAnimationFrame(update);
-  };
-
-  vv.addEventListener("resize", schedule);
-  vv.addEventListener("scroll", schedule);
-  update();
+  const schedule = () => { if (!rafId) rafId = requestAnimationFrame(update); };
+  vv.addEventListener("resize", schedule); vv.addEventListener("scroll", schedule); update();
 }
 
-function renderAll() {
-  applyTheme();
-  renderHeader();
-  renderProfile();
-  renderArsenal();
-  renderSync();
-  renderStrategy();
-}
+function renderAll() { applyTheme(); renderHeader(); renderProfile(); renderArsenal(); renderSync(); renderStrategy(); }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const profStyleEl = document.getElementById("profStyle");
-  if (profStyleEl) profStyleEl.addEventListener("change", onStyleChange);
+  document.getElementById("profStyle")?.addEventListener("change", onStyleChange);
   bindModalKeyboardLift();
-  switchTab("profile");
+  switchTab(DEFAULT_STATE.activeTab);
 });
