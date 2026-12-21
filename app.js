@@ -2040,29 +2040,50 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
   };
 }
 
-function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } = {}) {
-  const { parsed, recs, hasRecs, ballUpdates } = checkData;
+unction commitValidatedAiPayload(
+  checkData,
+  targetPat,
+  { clearInput = false, forceEnrich = false, allowRecs = true } = {}
+) {
+  const { parsed, recs, hasRecs: payloadHasRecs, ballUpdates } = checkData;
+  const hasRecs = allowRecs && payloadHasRecs;
   let unverifiedSpecCount = 0;
+  let updatedBallsCount = 0;
+  let updatedPattern = false;
 
   for (const { target, incoming } of ballUpdates) {
-    if (mergeBallEnrichment(target, incoming, { force: false })) {
+    const beforeName = target.name;
+    const beforeCover = target.cover;
+    const beforeSpecs = target.specs;
+    const beforeColors = JSON.stringify(target.colors || []);
+    if (mergeBallEnrichment(target, incoming, { force: forceEnrich })) {
       unverifiedSpecCount += 1;
+    }
+    const afterColors = JSON.stringify(target.colors || []);
+    if (
+      target.name !== beforeName ||
+      target.cover !== beforeCover ||
+      target.specs !== beforeSpecs ||
+      afterColors !== beforeColors
+    ) {
+      updatedBallsCount += 1;
     }
   }
 
   if (parsed.pattern && typeof parsed.pattern === "object") {
     let patApplied = false;
-    if (parsed.pattern.name) {
+    if (parsed.pattern.name && (forceEnrich || !targetPat.name)) {
       targetPat.name = String(parsed.pattern.name).trim();
       patApplied = true;
     }
-    if (parsed.pattern.specs) {
+    if (parsed.pattern.specs && (forceEnrich || patternNeedsLookup(targetPat))) {
       targetPat.specs = String(parsed.pattern.specs).trim();
       patApplied = true;
     }
     if (patApplied) {
       targetPat.enrichmentSource = "ai";
       targetPat.enrichedAt = Date.now();
+      updatedPattern = true;
     }
   }
 
@@ -2091,74 +2112,16 @@ function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } =
         : `Synced & cached ${targetPat.name}!`
     );
   } else {
+    const summary = `${updatedBallsCount} ball${updatedBallsCount === 1 ? "" : "s"}${updatedPattern ? " + pattern" : ""}`;
     showToast(
       unverifiedSpecCount
-        ? `Arsenal updated (${unverifiedSpecCount} unverified spec skipped)`
-        : "Arsenal & pattern enriched!"
+        ? `AI-Refresh updated ${summary} (${unverifiedSpecCount} unverified spec skipped)`
+        : `AI-Refresh updated ${summary}!`
     );
   }
 }
 
-async function runByokAutoSync({ forceReenrich = false } = {}) {
-  if (byokSyncInFlight) {
-    return showToast("Sync already in progress");
-  }
 
-  const key = (localStorage.getItem(BYOK_KEY) || "").trim();
-  if (!key) {
-    renderByokFallbackAction();
-    return showToast("Save a Gemini API key in Profile first");
-  }
-
-  const targetPat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  if (!targetPat) return showToast("Select an oil pattern first");
-
-  byokSyncInFlight = true;
-  setSyncBusyUi(true, "Syncing…");
-
-  const inputEl = document.getElementById("aiJsonInput");
-  const prompt = buildPatternSyncPrompt({
-    includeBalls: forceReenrich || state.balls.some(b => shouldEnrichBall(b)),
-    includePattern: forceReenrich || patternNeedsLookup(targetPat)
-  });
-
-  try {
-    const result = await callGeminiJsonWithRetry(prompt, null, {
-      requireKey: true,
-      onAttempt: (attempt) => {
-        setSyncBusyUi(true, attempt === 0 ? "Syncing…" : "Retrying…");
-      }
-    });
-
-    if (inputEl && result?.rawText) inputEl.value = result.rawText;
-
-    const check = validateAiPayload(result?.parsed, targetPat, state.balls);
-    if (!check.ok) {
-      setSyncBusyUi(false);
-      renderByokFallbackAction();
-      showToast(`Sync rejected: ${check.reason}`);
-      return;
-    }
-
-    commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
-    setSyncBusyUi(false);
-  } catch (err) {
-    console.error("BYOK Auto-Sync error:", err);
-    if (err?.rawText && inputEl) inputEl.value = err.rawText;
-    setSyncBusyUi(false);
-    renderByokFallbackAction();
-    const msg = err?.status === 401 || err?.status === 403
-      ? "Invalid API key (not retried)"
-      : err?.status === 400
-        ? "Bad request/schema (not retried)"
-        : (err?.name === "AbortError" || err?.name === "TimeoutError")
-          ? "Request timed out"
-          : (err?.message || "Auto-sync failed");
-    showToast(`Auto-Sync failed: ${msg}`);
-  } finally {
-    byokSyncInFlight = false;
-  }
-}
 
 function applyAIJson() {
   const inputEl = document.getElementById("aiJsonInput");
@@ -2186,7 +2149,67 @@ function applyAIJson() {
   return true;
 }
 
-function toggleQrGrid() {
+function toggleQrGrid() {async function runByokArsenalSync() {
+  if (byokSyncInFlight) {
+    return showToast("Sync already in progress");
+  }
+
+  const key = (localStorage.getItem(BYOK_KEY) || "").trim();
+  if (!key) {
+    renderByokFallbackAction();
+    return showToast("Save a Gemini API key in Profile first");
+  }
+
+  const targetPat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  if (!targetPat) return showToast("Select an oil pattern first");
+
+  byokSyncInFlight = true;
+  setSyncBusyUi(true, "Refreshing Arsenal…");
+
+  const inputEl = document.getElementById("aiJsonInput");
+  const prompt = buildArsenalSyncPrompt();
+
+  try {
+    const result = await callGeminiJsonWithRetry(prompt, null, {
+      requireKey: true,
+      onAttempt: (attempt) => {
+        setSyncBusyUi(true, attempt === 0 ? "Refreshing Arsenal…" : "Retrying…");
+      }
+    });
+
+    if (inputEl && result?.rawText) inputEl.value = result.rawText;
+
+    const check = validateAiPayload(result?.parsed, targetPat, state.balls);
+    if (!check.ok) {
+      setSyncBusyUi(false);
+      renderByokFallbackAction();
+      showToast(`AI-Refresh rejected: ${check.reason}`);
+      return;
+    }
+
+    commitValidatedAiPayload(check.data, targetPat, {
+      clearInput: true,
+      forceEnrich: true,
+      allowRecs: false
+    });
+    setSyncBusyUi(false);
+  } catch (err) {
+    console.error("BYOK AI-Refresh error:", err);
+    if (err?.rawText && inputEl) inputEl.value = err.rawText;
+    setSyncBusyUi(false);
+    renderByokFallbackAction();
+    const msg = err?.status === 401 || err?.status === 403
+      ? "Invalid API key (not retried)"
+      : err?.status === 400
+        ? "Bad request/schema (not retried)"
+        : (err?.name === "AbortError" || err?.name === "TimeoutError")
+          ? "Request timed out"
+          : (err?.message || "AI-Refresh failed");
+    showToast(`AI-Refresh failed: ${msg}`);
+  } finally {
+    byokSyncInFlight = false;
+  }
+}
   const grid = document.getElementById("qrGridWrap");
   if (!grid) return;
   const isHidden = grid.style.display === "none";
