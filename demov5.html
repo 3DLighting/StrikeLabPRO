@@ -121,50 +121,67 @@
     </section>
 
     <!-- 3. AI SYNC TAB -->
-    <section id="screen-sync" class="screen">
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <h2 class="card-title" style="margin:0;">Per-Pattern AI Sync</h2>
-          <span id="syncStatusBadge" class="badge">Needs Sync</span>
-        </div>
-        <p class="card-sub">Syncs 1 oil pattern at a time against your bag, auto-fills new ball specs/colors &amp; concise lane telemetry, and saves offline.</p>
+<section id="screen-sync" class="screen">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <h2 class="card-title" style="margin:0;">Sync</h2>
+      <span id="syncStatusBadge" class="badge">Needs Sync</span>
+    </div>
+    <p class="card-sub">Syncs oil patterns, refreshes selected balls/patterns, or updates strategy for the active center.</p>
 
-<div class="field">
-  <label for="syncPatternSelect">1. Select Oil Pattern to Sync</label>
-  <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
-  <label class="field-label" for="syncModeSelect" style="margin-top:10px;">Sync Type</label>
-  <select id="syncModeSelect" class="select" onchange="setSyncMode(this.value)">
-    <option value="pattern">Oil Pattern Sync</option>
-    <option value="strategy">Strategy Only</option>
-    <option value="arsenal">Arsenal &amp; Pattern Refresh</option>
-  </select>
-  <p id="syncModeHint" class="card-sub" style="margin-top:6px;"></p>
-</div>
+    <div class="field">
+      <label for="syncModeSelect">Sync Type</label>
+      <select id="syncModeSelect" class="select" onchange="setSyncMode(this.value)">
+        <option value="pattern">Oil Pattern</option>
+        <option value="arsenal">Arsenal &amp; Pattern Refresh</option>
+        <option value="strategy">Strategy</option>
+      </select>
+      <p id="syncModeHint" class="card-sub" style="margin-top:6px;"></p>
+    </div>
 
-        <!-- Optional 1-Tap BYOK Button (shown when key is saved) -->
-        <div id="byokSyncWrap" style="display:none;margin-bottom:12px;">
-         <button id="byokAutoSyncBtn" class="btn btn-primary btn-block" onclick="runByokAutoSync()">Auto-Sync Selected Pattern Now</button>
-         <div id="aiSyncStatus" style="margin-top:8px;font-size:13px;"></div>
-        </div>
+    <!-- Sub-menu 1: Oil Pattern (default) -->
+    <div id="syncSubPattern" class="field">
+      <label for="syncPatternSelect">Select Oil Pattern</label>
+      <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
+    </div>
 
-        <span class="section-label">2. Zero-Key Copy &amp; Launch</span>
-        <div class="action-grid" style="margin-bottom:12px;">
-          <button class="btn btn-primary" onclick="copyAndOpenAI('google')">Copy &amp; Open Google AI Mode</button>
-          <button class="btn btn-soft" onclick="copyAndOpenAI('chatgpt')">Copy &amp; Open ChatGPT</button>
-          <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
-        </div>
+    <!-- Sub-menu 2: Arsenal & Pattern Refresh (multi-select) -->
+    <div id="syncSubArsenal" class="field" style="display:none;">
+      <span class="section-label">Balls to Refresh</span>
+      <div id="refreshBallChecklist" class="checklist"></div>
+      <span class="section-label" style="margin-top:10px;">Patterns to Refresh</span>
+      <div id="refreshPatternChecklist" class="checklist"></div>
+    </div>
 
-        <div class="field">
-          <label for="aiJsonInput">3. Paste AI JSON Response Here</label>
-          <textarea id="aiJsonInput" class="textarea" placeholder='Paste the JSON returned by Google AI Mode or ChatGPT here...'></textarea>
-        </div>
-        <div class="action-grid">
-          <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save Pattern Strategy</button>
-          <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
-        </div>
-        <p class="sync-disclaimer" role="note">AI suggestions can be wrong or incomplete. Verify ball specs, layouts, and lane adjustments before throwing.</p>
-      </div>
-    </section>
+    <!-- Sub-menu 3: Strategy (active center) -->
+    <div id="syncSubStrategy" class="card-sub" style="display:none;margin-bottom:12px;">
+      Active center: <strong id="syncActiveCenterLabel"></strong>
+    </div>
+
+    <!-- Optional 1-Tap BYOK Button (shown when key is saved) -->
+    <div id="byokSyncWrap" style="display:none;margin-bottom:12px;">
+      <button id="byokAutoSyncBtn" class="btn btn-primary btn-block" onclick="runByokAutoSync()">Auto-Sync Now</button>
+      <div id="aiSyncStatus" style="margin-top:8px;font-size:13px;"></div>
+    </div>
+
+    <span class="section-label">Zero-Key Copy &amp; Launch</span>
+    <div class="action-grid" style="margin-bottom:12px;">
+      <button class="btn btn-primary" onclick="copyAndOpenAI('google')">Copy &amp; Open Google AI Mode</button>
+      <button class="btn btn-soft" onclick="copyAndOpenAI('chatgpt')">Copy &amp; Open ChatGPT</button>
+      <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
+    </div>
+
+    <div class="field">
+      <label for="aiJsonInput">Paste AI JSON Response Here</label>
+      <textarea id="aiJsonInput" class="textarea" placeholder="Paste the JSON returned by Google AI Mode or ChatGPT here..."></textarea>
+    </div>
+    <div class="action-grid">
+      <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save</button>
+      <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
+    </div>
+    <p class="sync-disclaimer" role="note">AI suggestions can be wrong or incomplete. Verify ball specs, layouts, and lane adjustments before throwing.</p>
+  </div>
+</section>
 
     <!-- 4. STRATEGY TAB -->
     <section id="screen-strategy" class="screen">
