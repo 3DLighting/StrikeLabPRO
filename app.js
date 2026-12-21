@@ -23,6 +23,59 @@ const SYNC_PHRASES = [
 let byokSyncInFlight = false;
 let syncPhraseTimer = null;
 let syncPhraseIndex = 0;
+let activeSyncMode = "pattern"; // "pattern" | "strategy" | "arsenal"
+
+const SYNC_MODES = {
+  pattern: {
+    label: "Oil Pattern Sync",
+    busyLabel: "Syncing Pattern…",
+    hint: "Fills missing ball/pattern specs and writes/overwrites strategy for the selected lane.",
+    allowRecs: true,
+    forceEnrich: false,
+    landingTab: "strategy",
+    buildPrompt: (pat) =>
+      buildPatternSyncPrompt({
+        includeBalls: state.balls.some((b) => shouldEnrichBall(b)),
+        includePattern: patternNeedsLookup(pat)
+      })
+  },
+  strategy: {
+    label: "Strategy Only",
+    busyLabel: "Syncing Strategy…",
+    hint: "Updates 5-condition lines and session feedback without changing ball/pattern metadata.",
+    allowRecs: true,
+    forceEnrich: false,
+    landingTab: "strategy",
+    buildPrompt: () =>
+      buildPatternSyncPrompt({
+        includeBalls: false,
+        includePattern: false
+      })
+  },
+  arsenal: {
+    label: "Arsenal & Pattern Refresh",
+    busyLabel: "Refreshing Arsenal…",
+    hint: "Overwrites ball names/cover/specs/palettes and oil pattern specs without touching cached strategy.",
+    allowRecs: false,
+    forceEnrich: true,
+    landingTab: "arsenal",
+    buildPrompt: () => buildArsenalSyncPrompt()
+  }
+};
+
+function getSyncModeConfig(mode = activeSyncMode) {
+  return SYNC_MODES[mode] || SYNC_MODES.pattern;
+}
+
+function setSyncMode(mode) {
+  if (!SYNC_MODES[mode]) return;
+  activeSyncMode = mode;
+  renderSync();
+}
+
+function getPromptForCurrentMode(pat) {
+  return getSyncModeConfig().buildPrompt(pat);
+}
 
 const DEFAULT_STATE = {
   schemaVersion: SCHEMA_VERSION,
@@ -321,8 +374,6 @@ function normalizeHandClock(rawClock, style = "Tweener", fallback = "6:00") {
   const isWideStyle = style === "Two-Handed" || style === "Cranker";
   const minutes = hour * 60 + mins;
 
-  // 1-handers: 4:00 (240) to 7:00 (420)
-  // Two-Handed / Cranker: 3:30 (210) to 8:30 (510)
   const minAllowed = isWideStyle ? 210 : 240;
   const maxAllowed = isWideStyle ? 510 : 420;
 
@@ -1418,6 +1469,7 @@ function clearPatternFeedback() {
 
 function syncStrategyFromFeedback() {
   const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
+  activeSyncMode = "strategy";
   switchTab("sync");
   if (hasKey) {
     runByokAutoSync();
@@ -1431,15 +1483,22 @@ function syncStrategyFromFeedback() {
 // ============================================================================
 function renderSync() {
   const sel = document.getElementById("syncPatternSelect");
-  if (!sel) return;
-  sel.innerHTML = "";
-  state.patterns.forEach(p => {
-    const opt = document.createElement("option");
-    opt.value = p.id;
-    opt.textContent = p.name;
-    if (p.id === state.activePatternId) opt.selected = true;
-    sel.appendChild(opt);
-  });
+  if (sel) {
+    sel.innerHTML = "";
+    state.patterns.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.name;
+      if (p.id === state.activePatternId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+
+  const modeSel = document.getElementById("syncModeSelect");
+  if (modeSel) modeSel.value = activeSyncMode;
+
+  const hintEl = document.getElementById("syncModeHint");
+  if (hintEl) hintEl.textContent = getSyncModeConfig().hint;
 
   const activePat = state.patterns.find(p => p.id === state.activePatternId);
   const badge = document.getElementById("syncStatusBadge");
@@ -1631,15 +1690,16 @@ ${JSON.stringify(schemaObj)}`;
 
 function syncArsenalFromPage() {
   const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
+  activeSyncMode = "arsenal";
   switchTab("sync");
   if (hasKey) {
     runByokArsenalSync();
   } else {
-    copyText(buildArsenalSyncPrompt(), "AI-Refresh prompt copied! Paste into AI, then paste JSON back here.");
+    copyText(buildArsenalSyncPrompt(), "Arsenal & Pattern Refresh prompt copied! Paste into AI, then paste JSON back here.");
   }
 }
 
-async function runByokArsenalSync() {
+async function runByokSync(mode = activeSyncMode) {
   if (byokSyncInFlight) {
     return showToast("Sync already in progress");
   }
@@ -1653,17 +1713,18 @@ async function runByokArsenalSync() {
   const targetPat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   if (!targetPat) return showToast("Select an oil pattern first");
 
+  const cfg = getSyncModeConfig(mode);
   byokSyncInFlight = true;
-  setSyncBusyUi(true, "Syncing Arsenal…");
+  setSyncBusyUi(true, cfg.busyLabel);
 
   const inputEl = document.getElementById("aiJsonInput");
-  const prompt = buildArsenalSyncPrompt();
+  const prompt = cfg.buildPrompt(targetPat);
 
   try {
     const result = await callGeminiJsonWithRetry(prompt, null, {
       requireKey: true,
       onAttempt: (attempt) => {
-        setSyncBusyUi(true, attempt === 0 ? "Syncing Arsenal…" : "Retrying…");
+        setSyncBusyUi(true, attempt === 0 ? cfg.busyLabel : "Retrying…");
       }
     });
 
@@ -1673,14 +1734,19 @@ async function runByokArsenalSync() {
     if (!check.ok) {
       setSyncBusyUi(false);
       renderByokFallbackAction();
-      showToast(`Arsenal sync rejected: ${check.reason}`);
+      showToast(`${cfg.label} rejected: ${check.reason}`);
       return;
     }
 
-    commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
+    commitValidatedAiPayload(check.data, targetPat, {
+      clearInput: true,
+      forceEnrich: cfg.forceEnrich,
+      allowRecs: cfg.allowRecs,
+      landingTab: cfg.landingTab
+    });
     setSyncBusyUi(false);
   } catch (err) {
-    console.error("BYOK Arsenal Sync error:", err);
+    console.error(`BYOK ${cfg.label} error:`, err);
     if (err?.rawText && inputEl) inputEl.value = err.rawText;
     setSyncBusyUi(false);
     renderByokFallbackAction();
@@ -1690,11 +1756,19 @@ async function runByokArsenalSync() {
         ? "Bad request/schema (not retried)"
         : (err?.name === "AbortError" || err?.name === "TimeoutError")
           ? "Request timed out"
-          : (err?.message || "Arsenal sync failed");
-    showToast(`Arsenal Sync failed: ${msg}`);
+          : (err?.message || `${cfg.label} failed`);
+    showToast(`${cfg.label} failed: ${msg}`);
   } finally {
     byokSyncInFlight = false;
   }
+}
+
+function runByokAutoSync() {
+  return runByokSync(activeSyncMode);
+}
+
+function runByokArsenalSync() {
+  return runByokSync("arsenal");
 }
 
 function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } = {}) {
@@ -1730,7 +1804,6 @@ function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } =
     ...(includePattern ? { pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" } } : {})
   };
 
-  // Ordered for instruction salience: physics/tuple/rotation/JSON rules first, optional metadata enrichment last.
   const rules = [
     "No unescaped double quotes inside string values.",
     `Scope & tuple contract: ${countRule} Up to 3 distinct options per condition (including a bailout/control option on transition). Every item MUST be a 7-element array: ["ballId","feetBoard","targetBoard","fingerGrip","handRelease","axisRotationDeg","proTip"]. ${gripRule}`,
@@ -1768,19 +1841,13 @@ ${JSON.stringify(schemaObj)}`;
 
 function copyPromptOnly() {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  const prompt = buildPatternSyncPrompt({
-    includeBalls: state.balls.some(b => shouldEnrichBall(b)),
-    includePattern: patternNeedsLookup(pat)
-  });
+  const prompt = getPromptForCurrentMode(pat);
   copyText(prompt, "Prompt copied to clipboard");
 }
 
 function copyAndOpenAI(provider) {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  const prompt = buildPatternSyncPrompt({
-    includeBalls: state.balls.some(b => shouldEnrichBall(b)),
-    includePattern: patternNeedsLookup(pat)
-  });
+  const prompt = getPromptForCurrentMode(pat);
   state.activeTab = "sync";
   saveState();
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2043,7 +2110,7 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
 function commitValidatedAiPayload(
   checkData,
   targetPat,
-  { clearInput = false, forceEnrich = false, allowRecs = true } = {}
+  { clearInput = false, forceEnrich = false, allowRecs = true, landingTab = null } = {}
 ) {
   const { parsed, recs, hasRecs: payloadHasRecs, ballUpdates } = checkData;
   const hasRecs = allowRecs && payloadHasRecs;
@@ -2104,7 +2171,7 @@ function commitValidatedAiPayload(
   }
 
   saveState();
-  switchTab(hasRecs ? "strategy" : "arsenal");
+  switchTab(landingTab || (hasRecs ? "strategy" : "arsenal"));
   if (hasRecs) {
     showToast(
       unverifiedSpecCount
@@ -2115,13 +2182,11 @@ function commitValidatedAiPayload(
     const summary = `${updatedBallsCount} ball${updatedBallsCount === 1 ? "" : "s"}${updatedPattern ? " + pattern" : ""}`;
     showToast(
       unverifiedSpecCount
-        ? `AI-Refresh updated ${summary} (${unverifiedSpecCount} unverified spec skipped)`
-        : `AI-Refresh updated ${summary}!`
+        ? `Refresh updated ${summary} (${unverifiedSpecCount} unverified spec skipped)`
+        : `Refresh updated ${summary}!`
     );
   }
 }
-
-
 
 function applyAIJson() {
   const inputEl = document.getElementById("aiJsonInput");
@@ -2137,6 +2202,7 @@ function applyAIJson() {
     }
   })();
 
+  const cfg = getSyncModeConfig();
   const targetPat = state.patterns.find(p => p.id === patIdMatch) || state.patterns.find(p => p.id === state.activePatternId);
   const check = validateAiPayload(raw, targetPat, state.balls);
   if (!check.ok) {
@@ -2145,71 +2211,16 @@ function applyAIJson() {
     return false;
   }
 
-  commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
+  commitValidatedAiPayload(check.data, targetPat, {
+    clearInput: true,
+    forceEnrich: cfg.forceEnrich,
+    allowRecs: cfg.allowRecs,
+    landingTab: cfg.landingTab
+  });
   return true;
 }
 
-function toggleQrGrid() {async function runByokArsenalSync() {
-  if (byokSyncInFlight) {
-    return showToast("Sync already in progress");
-  }
-
-  const key = (localStorage.getItem(BYOK_KEY) || "").trim();
-  if (!key) {
-    renderByokFallbackAction();
-    return showToast("Save a Gemini API key in Profile first");
-  }
-
-  const targetPat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
-  if (!targetPat) return showToast("Select an oil pattern first");
-
-  byokSyncInFlight = true;
-  setSyncBusyUi(true, "Refreshing Arsenal…");
-
-  const inputEl = document.getElementById("aiJsonInput");
-  const prompt = buildArsenalSyncPrompt();
-
-  try {
-    const result = await callGeminiJsonWithRetry(prompt, null, {
-      requireKey: true,
-      onAttempt: (attempt) => {
-        setSyncBusyUi(true, attempt === 0 ? "Refreshing Arsenal…" : "Retrying…");
-      }
-    });
-
-    if (inputEl && result?.rawText) inputEl.value = result.rawText;
-
-    const check = validateAiPayload(result?.parsed, targetPat, state.balls);
-    if (!check.ok) {
-      setSyncBusyUi(false);
-      renderByokFallbackAction();
-      showToast(`AI-Refresh rejected: ${check.reason}`);
-      return;
-    }
-
-    commitValidatedAiPayload(check.data, targetPat, {
-      clearInput: true,
-      forceEnrich: true,
-      allowRecs: false
-    });
-    setSyncBusyUi(false);
-  } catch (err) {
-    console.error("BYOK AI-Refresh error:", err);
-    if (err?.rawText && inputEl) inputEl.value = err.rawText;
-    setSyncBusyUi(false);
-    renderByokFallbackAction();
-    const msg = err?.status === 401 || err?.status === 403
-      ? "Invalid API key (not retried)"
-      : err?.status === 400
-        ? "Bad request/schema (not retried)"
-        : (err?.name === "AbortError" || err?.name === "TimeoutError")
-          ? "Request timed out"
-          : (err?.message || "AI-Refresh failed");
-    showToast(`AI-Refresh failed: ${msg}`);
-  } finally {
-    byokSyncInFlight = false;
-  }
-}
+function toggleQrGrid() {
   const grid = document.getElementById("qrGridWrap");
   if (!grid) return;
   const isHidden = grid.style.display === "none";
