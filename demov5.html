@@ -98,9 +98,10 @@
     <section id="screen-arsenal" class="screen">
       <div class="card">
         <h2 class="card-title">Bowling Arsenal</h2>
-        <p class="card-sub">Tap a ball to preview its coverstock theme. Add new balls with just Name &amp; Weight—AI Sync fills coverstock &amp; colors automatically.</p>
+        <p class="card-sub">Tap a ball to preview its coverstock theme. Add new balls with just Name &amp; Weight—use Sync to fill coverstock, colors &amp; pattern telemetry separately from Strategy.</p>
         <div class="action-grid">
           <button class="btn btn-primary" onclick="openBallModal()">+ Add Ball</button>
+          <button class="btn btn-primary" onclick="syncArsenalFromPage()">Sync</button>
           <button class="btn btn-soft" onclick="switchTab('sync')">AI Sync</button>
           <button class="btn btn-soft" onclick="exportBackup()">Export JSON</button>
           <button class="btn btn-soft" onclick="triggerImport()">Import JSON</button>
@@ -173,7 +174,10 @@
         <div id="patternFeedbackBox" class="pro-tip-box" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
             <strong style="font-size:13px;">Session Feedback Logged for This Pattern</strong>
-            <button class="btn btn-sm" onclick="clearPatternFeedback()">Clear Log</button>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button class="btn btn-primary btn-sm" onclick="syncStrategyFromFeedback()">Sync</button>
+              <button class="btn btn-sm" onclick="clearPatternFeedback()">Clear Log</button>
+            </div>
           </div>
           <div id="patternFeedbackText" style="font-size:14px;"></div>
         </div>
@@ -191,7 +195,6 @@
         <div class="action-grid" style="margin-bottom:12px;">
           <a class="btn btn-paypal" href="https://www.paypal.com/qrcodes/managed/7f08d56d-e76f-4ede-8eb9-c3da82ea68bb?utm_source=hawk_quick_link" target="_blank" rel="noopener noreferrer">Support via PayPal</a>
           <a class="btn btn-cashapp" href="https://cash.app/$3DLighting" target="_blank" rel="noopener noreferrer">Cash App ($3DLighting)</a>
-          <button class="btn btn-soft" onclick="copyText('$3DLighting', 'Copied $3DLighting')">Copy $3DLighting</button>
         </div>
 
         <button class="btn btn-soft btn-block" onclick="toggleQrGrid()">Show / Hide Scannable QR Codes</button>
@@ -224,6 +227,22 @@
         <details class="faq-item">
           <summary>How does Per-Pattern AI Sync work?</summary>
           <p>Select tonight's oil pattern in AI Sync, copy the prompt into Google AI Mode or ChatGPT, and paste the JSON response back. It auto-fills new ball specs/colors, concise lane telemetry, and saves all 5 breakdown game plans offline for that pattern.</p>
+        </details>
+        <details class="faq-item">
+          <summary>What's the difference between Arsenal Sync and Strategy AI Sync?</summary>
+          <p>Arsenal Sync only updates your ball specs, coverstock colors, and oil pattern telemetry—and marks them as enriched—without changing your game plan. Strategy AI Sync generates board lines and ball rankings for the selected pattern, and automatically skips ball/pattern lookups if they are already enriched.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Do I need a Gemini API key (BYOK) to use StrikeLab Pro?</summary>
+          <p>No. You can use the free copy-and-paste buttons with Google AI Mode or ChatGPT. Adding a Gemini API key in Profile is completely optional for 1-tap auto-syncing; it is masked, stored only in your browser, and never included in JSON backups.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Why isn't my drill layout or ball color updating when I sync?</summary>
+          <p>Once you pick a custom swatch color in the ball editor, it locks so AI Sync won't overwrite it. If a ball has no drill layout entered, lines are calculated as approximate until you add your layout numbers.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Will my shot feedback and notes be saved after I clear the log?</summary>
+          <p>No—Clear Log permanently removes the session feedback, shot reaction events, and notes for that oil pattern. Use the Sync button next to it first if you want the AI to reevaluate your lines using that feedback.</p>
         </details>
         <details class="faq-item">
           <summary>Where is my arsenal and pattern data stored?</summary>
