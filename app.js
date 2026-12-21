@@ -709,6 +709,7 @@ function selectStrategyCard(slotKey, ballId) {
 
 function switchTab(tab) {
   state.activeTab = tab;
+  saveState();
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
   const target = document.getElementById(`screen-${tab}`);
   if (target) target.classList.add("active");
@@ -1056,15 +1057,11 @@ function saveBall() {
   const weight = document.getElementById("ballWeightInput").value;
   const layout = document.getElementById("ballLayoutInput").value.trim();
 
-  let targetId = id;
-  let isNew = false;
-  let nameChanged = false;
-
   if (id) {
     const idx = state.balls.findIndex(b => b.id === id);
     if (idx !== -1) {
       const prev = state.balls[idx];
-      nameChanged = prev.name.toLowerCase() !== name.toLowerCase();
+      const nameChanged = prev.name.toLowerCase() !== name.toLowerCase();
       state.balls[idx] = {
         ...prev,
         name,
@@ -1082,8 +1079,7 @@ function saveBall() {
       };
     }
   } else {
-    isNew = true;
-    targetId = "b" + Date.now();
+    const targetId = "b" + Date.now();
     state.balls.push({
       id: targetId,
       name,
@@ -1107,13 +1103,7 @@ function saveBall() {
   saveState();
   closeBallModal();
   renderAll();
-
-  if (targetId && (isNew || nameChanged)) {
-    showToast("Ball saved — background AI lookup queued; run AI Sync to refresh lines.");
-    enrichBallOnSave(targetId, { force: true });
-  } else {
-    showToast("Ball saved");
-  }
+  showToast("Ball saved");
 }
 
 function deleteBall() {
@@ -1165,15 +1155,11 @@ function savePattern() {
   if (!name) return showToast("Enter a center or pattern name");
   const specs = document.getElementById("patternSpecsInput").value.trim();
 
-  let targetId = id;
-  let isNew = false;
-  let nameChanged = false;
-
   if (id) {
     const idx = state.patterns.findIndex(p => p.id === id);
     if (idx !== -1) {
       const prev = state.patterns[idx];
-      nameChanged = prev.name.toLowerCase() !== name.toLowerCase();
+      const nameChanged = prev.name.toLowerCase() !== name.toLowerCase();
       state.patterns[idx] = {
         ...prev,
         name,
@@ -1183,8 +1169,7 @@ function savePattern() {
       };
     }
   } else {
-    isNew = true;
-    targetId = "p" + Date.now();
+    const targetId = "p" + Date.now();
     state.patterns.push({
       id: targetId,
       name,
@@ -1198,10 +1183,6 @@ function savePattern() {
   closePatternModal();
   renderAll();
   showToast("Pattern saved");
-
-  if (targetId && (isNew || nameChanged)) {
-    enrichPatternOnSave(targetId, { force: nameChanged });
-  }
 }
 
 function deletePattern() {
@@ -1435,6 +1416,16 @@ function clearPatternFeedback() {
   showToast("Pattern feedback cleared");
 }
 
+function syncStrategyFromFeedback() {
+  const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
+  switchTab("sync");
+  if (hasKey) {
+    runByokAutoSync();
+  } else {
+    copyPromptOnly();
+  }
+}
+
 // ============================================================================
 // AI SYNC, ENRICHMENT & SUPPORT
 // ============================================================================
@@ -1609,6 +1600,103 @@ function renderByokFallbackAction(containerId = "aiSyncStatus") {
   `;
 }
 
+function buildArsenalSyncPrompt() {
+  const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  const ballLines = state.balls.map(b => {
+    const prov = getBallProvenance(b);
+    return `- id:"${b.id}", name:"${b.name}", weight:"${b.weight}", cover:"${b.cover || "unknown"}", specs:"${b.specs || "unknown"}", source:"${prov.source || "none"}"`;
+  }).join("\n");
+
+  const schemaObj = {
+    balls: [{ id: "b1", name: "Official Name", cover: "Coverstock", specs: "RG • Diff • Sym/Asym", colors: ["#hex1", "#hex2", "#hex3"] }],
+    pattern: { id: pat.id, name: "Official Pattern Name", specs: "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" }
+  };
+
+  return `You are an expert USBC bowling equipment and oil pattern specialist. Output ONLY valid minified JSON with NO markdown fences, NO commentary, and NO trailing text.
+
+Target Oil Pattern: id="${pat.id}", name="${pat.name}", currentSpecs="${pat.specs || "lookup"}"
+Arsenal:
+${ballLines}
+
+Rules:
+1. No unescaped double quotes inside string values.
+2. Enrich cover & specs: Return official ball name, coverstock, and specs ("RG • Diff • Sym/Asym") for every ball listed.
+3. Enrich palette: Return a 3-hex coverstock/logo palette in "colors" (prioritize distinct logo/accent colors first—do NOT return 3 black/near-black shades).
+4. Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" (no addresses, phone numbers, or venue contact info).
+5. Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included, format as "Pattern Name - Center Name".
+
+Exact JSON Schema:
+${JSON.stringify(schemaObj)}`;
+}
+
+function syncArsenalFromPage() {
+  const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
+  switchTab("sync");
+  if (hasKey) {
+    runByokArsenalSync();
+  } else {
+    copyText(buildArsenalSyncPrompt(), "Arsenal Sync prompt copied! Paste into AI, then paste JSON back here.");
+  }
+}
+
+async function runByokArsenalSync() {
+  if (byokSyncInFlight) {
+    return showToast("Sync already in progress");
+  }
+
+  const key = (localStorage.getItem(BYOK_KEY) || "").trim();
+  if (!key) {
+    renderByokFallbackAction();
+    return showToast("Save a Gemini API key in Profile first");
+  }
+
+  const targetPat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
+  if (!targetPat) return showToast("Select an oil pattern first");
+
+  byokSyncInFlight = true;
+  setSyncBusyUi(true, "Syncing Arsenal…");
+
+  const inputEl = document.getElementById("aiJsonInput");
+  const prompt = buildArsenalSyncPrompt();
+
+  try {
+    const result = await callGeminiJsonWithRetry(prompt, null, {
+      requireKey: true,
+      onAttempt: (attempt) => {
+        setSyncBusyUi(true, attempt === 0 ? "Syncing Arsenal…" : "Retrying…");
+      }
+    });
+
+    if (inputEl && result?.rawText) inputEl.value = result.rawText;
+
+    const check = validateAiPayload(result?.parsed, targetPat, state.balls);
+    if (!check.ok) {
+      setSyncBusyUi(false);
+      renderByokFallbackAction();
+      showToast(`Arsenal sync rejected: ${check.reason}`);
+      return;
+    }
+
+    commitValidatedAiPayload(check.data, targetPat, { clearInput: true });
+    setSyncBusyUi(false);
+  } catch (err) {
+    console.error("BYOK Arsenal Sync error:", err);
+    if (err?.rawText && inputEl) inputEl.value = err.rawText;
+    setSyncBusyUi(false);
+    renderByokFallbackAction();
+    const msg = err?.status === 401 || err?.status === 403
+      ? "Invalid API key (not retried)"
+      : err?.status === 400
+        ? "Bad request/schema (not retried)"
+        : (err?.name === "AbortError" || err?.name === "TimeoutError")
+          ? "Request timed out"
+          : (err?.message || "Arsenal sync failed");
+    showToast(`Arsenal Sync failed: ${msg}`);
+  } finally {
+    byokSyncInFlight = false;
+  }
+}
+
 function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } = {}) {
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prof = state.profile;
@@ -1656,7 +1744,7 @@ function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } =
       : []),
     ...(includeBalls
       ? [
-          'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (vibrant accent/logo colors first for dark/black balls).',
+          'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (prioritize distinct logo/accent colors first—do NOT return 3 black/near-black shades).',
           'Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included (e.g., "stone street AMF woodstock"), format as "Pattern Name - Center Name".'
         ]
       : [])
@@ -1838,7 +1926,7 @@ async function enrichBallOnSave(ballId, { force = false } = {}) {
   if (!shouldEnrichBall(ball, { force })) return;
 
   try {
-    const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}`;
+    const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}. Return a 3-hex coverstock/logo palette in "colors" (prioritize distinct logo/accent colors first—do NOT return 3 black/near-black shades).`;
     const result = await callGeminiJsonWithRetry(prompt);
     const data = result?.parsed;
     const target = state.balls.find(b => b.id === ballId);
@@ -1909,21 +1997,15 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
     return { ok: false, reason: "No active oil pattern selected." };
   }
 
-  const recs = parsed.recs;
-  if (!recs || typeof recs !== "object") {
-    return { ok: false, reason: "Missing recs object." };
-  }
-
-  const validConditions = CONDITIONS.map(c => c.id).filter(
-    key => Array.isArray(recs[key]) && recs[key].length > 0
-  );
-  if (validConditions.length === 0) {
-    return { ok: false, reason: "No non-empty condition arrays in recs." };
-  }
-
   if (parsed.balls !== undefined && !Array.isArray(parsed.balls)) {
     return { ok: false, reason: "Malformed balls array." };
   }
+
+  const recs = parsed.recs;
+  const hasRecsObj = recs && typeof recs === "object";
+  const validConditions = hasRecsObj
+    ? CONDITIONS.map(c => c.id).filter(key => Array.isArray(recs[key]) && recs[key].length > 0)
+    : [];
 
   const normalizedRecs = {};
   for (const key of validConditions) {
@@ -1942,18 +2024,24 @@ function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
     }
   }
 
+  const hasPatternUpdate = Boolean(parsed.pattern && typeof parsed.pattern === "object");
+  if (validConditions.length === 0 && ballUpdates.length === 0 && !hasPatternUpdate) {
+    return { ok: false, reason: "No strategy recs, balls, or pattern updates found." };
+  }
+
   return {
     ok: true,
     data: {
       parsed,
       recs: normalizedRecs,
+      hasRecs: validConditions.length > 0,
       ballUpdates
     }
   };
 }
 
 function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } = {}) {
-  const { parsed, recs, ballUpdates } = checkData;
+  const { parsed, recs, hasRecs, ballUpdates } = checkData;
   let unverifiedSpecCount = 0;
 
   for (const { target, incoming } of ballUpdates) {
@@ -1978,9 +2066,14 @@ function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } =
     }
   }
 
-  state.recs[targetPat.id] = { ...(state.recs[targetPat.id] || {}), ...recs };
-  state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
-  state.lastSyncedAt[targetPat.id] = Date.now();
+  if (hasRecs) {
+    state.recs[targetPat.id] = { ...(state.recs[targetPat.id] || {}), ...recs };
+    state.matrices[targetPat.id] = buildPatternMatrix(targetPat.id, state.recs[targetPat.id]);
+    state.lastSyncedAt[targetPat.id] = Date.now();
+  } else {
+    refreshAllMatrices();
+  }
+
   state.activePatternId = targetPat.id;
   state.selectedStrategySlotKey = null;
 
@@ -1990,12 +2083,20 @@ function commitValidatedAiPayload(checkData, targetPat, { clearInput = false } =
   }
 
   saveState();
-  switchTab("strategy");
-  showToast(
-    unverifiedSpecCount
-      ? `Synced ${targetPat.name} (${unverifiedSpecCount} unverified spec skipped)`
-      : `Synced & cached ${targetPat.name}!`
-  );
+  switchTab(hasRecs ? "strategy" : "arsenal");
+  if (hasRecs) {
+    showToast(
+      unverifiedSpecCount
+        ? `Synced ${targetPat.name} (${unverifiedSpecCount} unverified spec skipped)`
+        : `Synced & cached ${targetPat.name}!`
+    );
+  } else {
+    showToast(
+      unverifiedSpecCount
+        ? `Arsenal updated (${unverifiedSpecCount} unverified spec skipped)`
+        : "Arsenal & pattern enriched!"
+    );
+  }
 }
 
 async function runByokAutoSync({ forceReenrich = false } = {}) {
