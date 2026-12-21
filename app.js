@@ -1542,25 +1542,58 @@ function renderSyncSubmenus(activePat) {
   const centerLabel = document.getElementById("syncActiveCenterLabel");
   if (centerLabel) centerLabel.textContent = activePat ? activePat.name : "None";
 
+  if (isStrategy) {
+    const patBox = document.getElementById("strategyPatternList");
+    if (patBox) {
+      patBox.innerHTML = state.patterns.map((p) => {
+        const isActive = activePat && p.id === activePat.id;
+        const noteCount = Array.isArray(state.notes?.[p.id]) ? state.notes[p.id].length : 0;
+        const fbCount = Array.isArray(state.feedback?.[p.id]) ? state.feedback[p.id].length : 0;
+        const countText = (noteCount || fbCount)
+          ? `${noteCount} note${noteCount === 1 ? "" : "s"} • ${fbCount} log${fbCount === 1 ? "" : "s"}`
+          : "No notes yet";
+        return `
+          <label class="check-row">
+            <span>
+              <input
+                type="radio"
+                name="strategySyncPattern"
+                ${isActive ? "checked" : ""}
+                onchange="selectStrategySyncPattern('${escapeHtml(p.id)}')"
+              />
+              <span>${escapeHtml(p.name)}</span>
+            </span>
+            <span class="badge">${isActive ? "Active • " : ""}${escapeHtml(countText)}</span>
+          </label>
+        `;
+      }).join("");
+    }
+    return;
+  }
+
   if (!isArsenal) return;
   ensureRefreshSelections();
 
   const ballBox = document.getElementById("refreshBallChecklist");
   if (ballBox) {
-    ballBox.innerHTML = state.balls.map(b => `
+    ballBox.innerHTML = state.balls.map((b) => `
       <label class="check-row">
-        <input type="checkbox" ${refreshBallIds.has(b.id) ? "checked" : ""} onchange="toggleRefreshSelection('ball','${escapeHtml(b.id)}',this.checked)" />
-        <span>${escapeHtml(b.name)} (${escapeHtml(b.weight)})</span>
+        <span>
+          <input type="checkbox" ${refreshBallIds.has(b.id) ? "checked" : ""} onchange="toggleRefreshSelection('ball','${escapeHtml(b.id)}',this.checked)" />
+          <span>${escapeHtml(b.name)} (${escapeHtml(b.weight)})</span>
+        </span>
       </label>
     `).join("");
   }
 
   const patBox = document.getElementById("refreshPatternChecklist");
   if (patBox) {
-    patBox.innerHTML = state.patterns.map(p => `
+    patBox.innerHTML = state.patterns.map((p) => `
       <label class="check-row">
-        <input type="checkbox" ${refreshPatternIds.has(p.id) ? "checked" : ""} onchange="toggleRefreshSelection('pattern','${escapeHtml(p.id)}',this.checked)" />
-        <span>${escapeHtml(p.name)}</span>
+        <span>
+          <input type="checkbox" ${refreshPatternIds.has(p.id) ? "checked" : ""} onchange="toggleRefreshSelection('pattern','${escapeHtml(p.id)}',this.checked)" />
+          <span>${escapeHtml(p.name)}</span>
+        </span>
       </label>
     `).join("");
   }
