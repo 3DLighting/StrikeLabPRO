@@ -1594,7 +1594,7 @@ function renderByokFallbackAction(containerId = "aiSyncStatus") {
   if (!el) return;
   el.innerHTML = `
     <span class="sync-err">Auto-sync failed. Your pasted text is preserved.</span>
-    <button type="button" class="btn-secondary btn-sm" onclick="copyAndOpenAI()">
+    <button type="button" class="btn btn-soft btn-sm" onclick="copyAndOpenAI()">
       Copy Prompt &amp; Open AI
     </button>
   `;
