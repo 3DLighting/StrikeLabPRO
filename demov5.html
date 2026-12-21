@@ -70,7 +70,7 @@
       <!-- Optional Isolated BYOK API Key -->
       <div class="card">
         <h3 class="card-title" style="font-size:18px;">Optional 1-Tap AI Key (BYOK)</h3>
-        <p class="card-sub">Leave blank to use free copy-paste AI Sync. If you add a free Google Gemini API key, it is masked, stored separately in this browser only, and never included in JSON backups.</p>
+        <p class="card-sub">Leave blank to use free copy-paste StrikeLab Pro Sync. If you add a free Google Gemini API key, it is masked, stored separately in this browser only, and never included in JSON backups.</p>
         <div class="field">
           <label for="byokKeyInput">Gemini API Key (Masked)</label>
           <input id="byokKeyInput" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="AIzaSy..." />
@@ -120,68 +120,72 @@
       </div>
     </section>
 
-    <!-- 3. AI SYNC TAB -->
-<section id="screen-sync" class="screen">
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      <h2 class="card-title" style="margin:0;">Sync</h2>
-      <span id="syncStatusBadge" class="badge">Needs Sync</span>
-    </div>
-    <p class="card-sub">Syncs oil patterns, refreshes selected balls/patterns, or updates strategy for the active center.</p>
+    <!-- 3. STRIKELAB PRO SYNC TAB -->
+    <section id="screen-sync" class="screen">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <h2 class="card-title" style="margin:0;">StrikeLab Pro Sync</h2>
+          <span id="syncStatusBadge" class="badge">Needs Sync</span>
+        </div>
+        <p class="card-sub">Sync a game plan by oil pattern, refresh selected balls &amp; patterns, or update strategy with saved lane notes.</p>
 
-    <div class="field">
-      <label for="syncModeSelect">Sync Type</label>
-      <select id="syncModeSelect" class="select" onchange="setSyncMode(this.value)">
-        <option value="pattern">Oil Pattern</option>
-        <option value="arsenal">Arsenal &amp; Pattern Refresh</option>
-        <option value="strategy">Strategy</option>
-      </select>
-      <p id="syncModeHint" class="card-sub" style="margin-top:6px;"></p>
-    </div>
+        <div class="field">
+          <label for="syncModeSelect">Sync Type</label>
+          <select id="syncModeSelect" class="select" onchange="setSyncMode(this.value)">
+            <option value="pattern">Game Plan Sync</option>
+            <option value="arsenal">Arsenal &amp; Pattern Refresh</option>
+            <option value="strategy">Strategy Update with Notes</option>
+          </select>
+          <p id="syncModeHint" class="card-sub" style="margin-top:6px;"></p>
+        </div>
 
-    <!-- Sub-menu 1: Oil Pattern (default) -->
-    <div id="syncSubPattern" class="field">
-      <label for="syncPatternSelect">Select Oil Pattern</label>
-      <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
-    </div>
+        <!-- Sub-menu 1: Game Plan Sync (default) -->
+        <div id="syncSubPattern" class="field">
+          <label for="syncPatternSelect">Select Oil Pattern</label>
+          <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
+        </div>
 
-    <!-- Sub-menu 2: Arsenal & Pattern Refresh (multi-select) -->
-    <div id="syncSubArsenal" class="field" style="display:none;">
-      <span class="section-label">Balls to Refresh</span>
-      <div id="refreshBallChecklist" class="checklist"></div>
-      <span class="section-label" style="margin-top:10px;">Patterns to Refresh</span>
-      <div id="refreshPatternChecklist" class="checklist"></div>
-    </div>
+        <!-- Sub-menu 2: Arsenal & Pattern Refresh (multi-select) -->
+        <div id="syncSubArsenal" class="field" style="display:none;">
+          <span class="section-label">Balls to Refresh</span>
+          <div id="refreshBallChecklist" class="checklist"></div>
+          <span class="section-label" style="margin-top:12px;">Patterns to Refresh</span>
+          <div id="refreshPatternChecklist" class="checklist"></div>
+        </div>
 
-    <!-- Sub-menu 3: Strategy (active center) -->
-    <div id="syncSubStrategy" class="card-sub" style="display:none;margin-bottom:12px;">
-      Active center: <strong id="syncActiveCenterLabel"></strong>
-    </div>
+        <!-- Sub-menu 3: Strategy Update with Notes (all patterns, active badged) -->
+        <div id="syncSubStrategy" class="field" style="display:none;margin-bottom:12px;">
+          <div class="card-sub" style="margin-bottom:8px;">
+            Active center: <strong id="syncActiveCenterLabel"></strong>
+          </div>
+          <span class="section-label">Lane Patterns &amp; Saved Notes</span>
+          <div id="strategyPatternList" class="checklist"></div>
+        </div>
 
-    <!-- Optional 1-Tap BYOK Button (shown when key is saved) -->
-    <div id="byokSyncWrap" style="display:none;margin-bottom:12px;">
-      <button id="byokAutoSyncBtn" class="btn btn-primary btn-block" onclick="runByokAutoSync()">Auto-Sync Now</button>
-      <div id="aiSyncStatus" style="margin-top:8px;font-size:13px;"></div>
-    </div>
+        <!-- Optional 1-Tap BYOK Button (shown when key is saved) -->
+        <div id="byokSyncWrap" style="display:none;margin-bottom:12px;">
+          <button id="byokAutoSyncBtn" class="btn btn-primary btn-block" onclick="runByokAutoSync()">Auto-Sync Now</button>
+          <div id="aiSyncStatus" style="margin-top:8px;font-size:13px;"></div>
+        </div>
 
-    <span class="section-label">Zero-Key Copy &amp; Launch</span>
-    <div class="action-grid" style="margin-bottom:12px;">
-      <button class="btn btn-primary" onclick="copyAndOpenAI('google')">Copy &amp; Open Google AI Mode</button>
-      <button class="btn btn-soft" onclick="copyAndOpenAI('chatgpt')">Copy &amp; Open ChatGPT</button>
-      <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
-    </div>
+        <span class="section-label">Zero-Key Copy &amp; Launch</span>
+        <div class="action-grid" style="margin-bottom:12px;">
+          <button class="btn btn-primary" onclick="copyAndOpenAI('google')">Copy &amp; Open Google AI Mode</button>
+          <button class="btn btn-soft" onclick="copyAndOpenAI('chatgpt')">Copy &amp; Open ChatGPT</button>
+          <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
+        </div>
 
-    <div class="field">
-      <label for="aiJsonInput">Paste AI JSON Response Here</label>
-      <textarea id="aiJsonInput" class="textarea" placeholder="Paste the JSON returned by Google AI Mode or ChatGPT here..."></textarea>
-    </div>
-    <div class="action-grid">
-      <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save</button>
-      <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
-    </div>
-    <p class="sync-disclaimer" role="note">AI suggestions can be wrong or incomplete. Verify ball specs, layouts, and lane adjustments before throwing.</p>
-  </div>
-</section>
+        <div class="field">
+          <label for="aiJsonInput">Paste AI JSON Response Here</label>
+          <textarea id="aiJsonInput" class="textarea" placeholder="Paste the JSON returned by Google AI Mode or ChatGPT here..."></textarea>
+        </div>
+        <div class="action-grid">
+          <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save</button>
+          <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
+        </div>
+        <p class="sync-disclaimer" role="note">AI suggestions can be wrong or incomplete. Verify ball specs, layouts, and lane adjustments before throwing.</p>
+      </div>
+    </section>
 
     <!-- 4. STRATEGY TAB -->
     <section id="screen-strategy" class="screen">
@@ -249,11 +253,11 @@
         <h3 class="card-title" style="font-size:18px;">Quick FAQ</h3>
         <details class="faq-item">
           <summary>How does Per-Pattern AI Sync work?</summary>
-          <p>Select tonight's oil pattern in AI Sync, copy the prompt into Google AI Mode or ChatGPT, and paste the JSON response back. It auto-fills new ball specs/colors, concise lane telemetry, and saves all 5 breakdown game plans offline for that pattern.</p>
+          <p>Select tonight's oil pattern in StrikeLab Pro Sync, copy the prompt into Google AI Mode or ChatGPT, and paste the JSON response back. It auto-fills new ball specs/colors, concise lane telemetry, and saves all 5 breakdown game plans offline for that pattern.</p>
         </details>
         <details class="faq-item">
-          <summary>What's the difference between Arsenal Sync and Strategy AI Sync?</summary>
-          <p>Arsenal Sync only updates your ball specs, coverstock colors, and oil pattern telemetry—and marks them as enriched—without changing your game plan. Strategy AI Sync generates board lines and ball rankings for the selected pattern, and automatically skips ball/pattern lookups if they are already enriched.</p>
+          <summary>What's the difference between Arsenal &amp; Pattern Refresh and Strategy Update with Notes?</summary>
+          <p>Arsenal &amp; Pattern Refresh updates selected ball specs, coverstock colors, and oil pattern telemetry without overwriting cached strategy. Strategy Update with Notes re-evaluates lines and ball rankings using your saved notes and shot feedback for the active pattern.</p>
         </details>
         <details class="faq-item">
           <summary>Do I need a Gemini API key (BYOK) to use StrikeLab Pro?</summary>
@@ -261,7 +265,7 @@
         </details>
         <details class="faq-item">
           <summary>Why isn't my drill layout or ball color updating when I sync?</summary>
-          <p>Once you pick a custom swatch color in the ball editor, it locks so AI Sync won't overwrite it. If a ball has no drill layout entered, lines are calculated as approximate until you add your layout numbers.</p>
+          <p>Once you pick a custom swatch color in the ball editor, it locks so Sync won't overwrite it. If a ball has no drill layout entered, lines are calculated as approximate until you add your layout numbers.</p>
         </details>
         <details class="faq-item">
           <summary>Will my shot feedback and notes be saved after I clear the log?</summary>
@@ -374,7 +378,7 @@
           <input id="patternNameInput" class="input" type="text" placeholder="e.g. Bowlero Smyrna House Shot or Kegel Stone Street" />
         </div>
         <div class="field">
-          <label for="patternSpecsInput">Lane Telemetry (Optional — AI Sync auto-fills concise specs)</label>
+          <label for="patternSpecsInput">Lane Telemetry (Optional — Sync auto-fills concise specs)</label>
           <input id="patternSpecsInput" class="input" type="text" placeholder="e.g. 41 ft • 24 mL • 10:1 Ratio • HPL" />
         </div>
       </div>
@@ -397,7 +401,7 @@
     </button>
     <button class="nav-btn" data-tab="sync" onclick="switchTab('sync')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
-      <span>AI Sync</span>
+      <span>Sync</span>
     </button>
     <button class="nav-btn" data-tab="strategy" onclick="switchTab('strategy')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
