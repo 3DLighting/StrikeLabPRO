@@ -574,7 +574,9 @@ function migrateState(rawObj) {
     ...base,
     ...(rawObj || {}),
     schemaVersion: SCHEMA_VERSION,
-    activeTab: DEFAULT_STATE.activeTab,
+    activeTab: (["profile", "arsenal", "sync", "strategy", "support"].includes(rawObj?.activeTab)
+      ? rawObj.activeTab
+      : DEFAULT_STATE.activeTab),
     profile: { ...base.profile, ...((rawObj && rawObj.profile) || {}) },
     balls: Array.isArray(rawObj?.balls) && rawObj.balls.length ? rawObj.balls : base.balls,
     patterns: Array.isArray(rawObj?.patterns) && rawObj.patterns.length ? rawObj.patterns : base.patterns,
@@ -612,8 +614,7 @@ let modalLayoutImg = "";
 
 function saveState() {
   try {
-    const { activeTab, ...persisted } = state;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...persisted, schemaVersion: SCHEMA_VERSION }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, schemaVersion: SCHEMA_VERSION }));
   } catch (e) {
     showToast("Storage full — remove a large photo or export JSON");
   }
@@ -2146,5 +2147,5 @@ document.addEventListener("DOMContentLoaded", () => {
   const profStyleEl = document.getElementById("profStyle");
   if (profStyleEl) profStyleEl.addEventListener("change", onStyleChange);
   bindModalKeyboardLift();
-  switchTab(DEFAULT_STATE.activeTab);
+  switchTab(state.activeTab || DEFAULT_STATE.activeTab);
 });
