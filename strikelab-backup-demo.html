@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StrikeLab Pro — Backup & Demo Viewer (2026-12-23)</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --panel: #161c26;
+      --panel-2: #1d2533;
+      --text: #e8eef7;
+      --muted: #9aa7bd;
+      --accent: #ff6600;
+      --accent-2: #1e88e5;
+      --border: rgba(255, 255, 255, 0.1);
+      --ok: #00e676;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: linear-gradient(135deg, #161c26 0%, #10151d 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 24px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 13px; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px;
+    }
+    button, .tab {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover, .tab:hover { border-color: rgba(255,255,255,0.28); }
+    .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    main { padding: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2, .card h3 { margin: 0 0 8px; font-size: 16px; }
+    .meta { color: var(--muted); font-size: 13px; }
+    .swatches { display: flex; gap: 6px; margin: 10px 0; }
+    .swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25); }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; background: rgba(255,255,255,0.08); color: var(--text);
+      margin-right: 6px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    select {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 10px; font-size: 13px;
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
+    pre {
+      background: #0b0e14; border: 1px solid var(--border); border-radius: 10px;
+      padding: 16px; overflow: auto; font-size: 12px; color: #cfe0f5; max-height: 70vh;
+    }
+    .hidden { display: none; }
+    .feedback {
+      border-left: 3px solid var(--ok); padding: 10px 14px; background: rgba(0,230,118,0.06);
+      border-radius: 0 8px 8px 0; font-size: 13px; margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>StrikeLab Pro — Backup & Demo Snapshot</h1>
+      <div class="sub">Version 8.0 • Exported 2026-12-23T16:31:33.205Z • Profile: <strong>Mr. 800</strong> (RH Stroker, 16 mph, 275 RPM)</div>
+      <div class="toolbar">
+        <button class="tab active" data-view="strategy">Strategy</button>
+        <button class="tab" data-view="arsenal">Arsenal (3)</button>
+        <button class="tab" data-view="patterns">Patterns (2)</button>
+        <button class="tab" data-view="json">Raw JSON</button>
+        <button class="primary" id="downloadJsonBtn">Download JSON Backup</button>
+        <button id="copyJsonBtn">Copy JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="view-strategy">
+      <div class="controls">
+        <label class="meta">Pattern: <select id="patternSelect"></select></label>
+        <label class="meta">Condition: <select id="conditionSelect">
+          <option value="fresh">Fresh</option>
+          <option value="transition">Transition</option>
+          <option value="burn">Burn</option>
+          <option value="carrydown">Carrydown</option>
+          <option value="crankers">Crankers</option>
+        </select></label>
+      </div>
+      <div class="card">
+        <div id="patternSpecs" class="meta"></div>
+        <div id="feedbackBox"></div>
+      </div>
+      <div class="card" style="margin-top: 14px;">
+        <h3>Recommendations</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Ball</th>
+              <th>Feet</th>
+              <th>Target</th>
+              <th>Grip</th>
+              <th>Release</th>
+              <th>Hand Set</th>
+              <th>Coaching Note</th>
+            </tr>
+          </thead>
+          <tbody id="recsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-arsenal" class="hidden">
+      <div class="grid" id="ballsGrid"></div>
+    </section>
+
+    <section id="view-patterns" class="hidden">
+      <div class="grid" id="patternsGrid"></div>
+    </section>
+
+    <section id="view-json" class="hidden">
+      <pre id="jsonPre"></pre>
+    </section>
+  </main>
+
+  <script type="application/json" id="strikelab-backup">{
+  &quot;version&quot;: &quot;8.0&quot;,
+  &quot;schemaVersion&quot;: 8,
+  &quot;exportedAt&quot;: &quot;2026-12-23T16:31:33.205Z&quot;,
+  &quot;profile&quot;: {
+    &quot;name&quot;: &quot;Mr. 800&quot;,
+    &quot;hand&quot;: &quot;RH&quot;,
+    &quot;style&quot;: &quot;Stroker&quot;,
+    &quot;speed&quot;: 16,
+    &quot;rev&quot;: 275,
+    &quot;pap&quot;: &quot;&quot;
+  },
+  &quot;balls&quot;: [
+    {
+      &quot;id&quot;: &quot;b1&quot;,
+      &quot;name&quot;: &quot;Hammer Black Widow 3.0&quot;,
+      &quot;weight&quot;: &quot;15 lb&quot;,
+      &quot;cover&quot;: &quot;HK22 - Aggression Solid Reactive&quot;,
+      &quot;specs&quot;: &quot;RG 2.500 \u2022 Diff 0.058 \u2022 Asym&quot;,
+      &quot;enrichmentSource&quot;: &quot;ai&quot;,
+      &quot;enrichedAt&quot;: 1797882057537,
+      &quot;color&quot;: &quot;#e65100&quot;,
+      &quot;colors&quot;: [
+        &quot;#ff6600&quot;,
+        &quot;#e65100&quot;,
+        &quot;#1c1c1c&quot;
+      ],
+      &quot;colorLocked&quot;: true,
+      &quot;pin&quot;: &quot;Pin Up&quot;,
+      &quot;layout&quot;: &quot;50 x 4.5 x 35&quot;,
+      &quot;logoImg&quot;: &quot;(omitted in compact preview \u2014 use original backup JSON for full base64)&quot;,
+      &quot;layoutImg&quot;: &quot;&quot;
+    },
+    {
+      &quot;id&quot;: &quot;b1797865163787&quot;,
+      &quot;name&quot;: &quot;Hammer Hammerhead&quot;,
+      &quot;weight&quot;: &quot;16 lb&quot;,
+      &quot;cover&quot;: &quot;Aggression Solid Reactive&quot;,
+      &quot;specs&quot;: &quot;RG 2.500 \u2022 Diff 0.039 \u2022 Sym&quot;,
+      &quot;enrichmentSource&quot;: &quot;ai&quot;,
+      &quot;enrichedAt&quot;: 1797882057537,
+      &quot;color&quot;: &quot;#1e88e5&quot;,
+      &quot;colors&quot;: [
+        &quot;#1c2d42&quot;,
+        &quot;#00e676&quot;,
+        &quot;#1e88e5&quot;
+      ],
+      &quot;colorLocked&quot;: true,
+      &quot;pin&quot;: &quot;Pin Up&quot;,
+      &quot;layout&quot;: &quot;&quot;,
+      &quot;logoImg&quot;: &quot;(omitted in compact preview \u2014 use original backup JSON for full base64)&quot;,
+      &quot;layoutImg&quot;: &quot;&quot;
+    },
+    {
+      &quot;id&quot;: &quot;b1797865190457&quot;,
+      &quot;name&quot;: &quot;Hammer Hammerhead Pearl&quot;,
+      &quot;weight&quot;: &quot;15 lb&quot;,
+      &quot;cover&quot;: &quot;HK22 - Aggression Pearl Reactive&quot;,
+      &quot;specs&quot;: &quot;RG 2.481 \u2022 Diff 0.048 \u2022 Sym&quot;,
+      &quot;enrichmentSource&quot;: &quot;ai&quot;,
+      &quot;enrichedAt&quot;: 1797882057537,
+      &quot;color&quot;: &quot;#212121&quot;,
+      &quot;colors&quot;: [
+        &quot;#ffd600&quot;,
+        &quot;#9e9e9e&quot;,
+        &quot;#212121&quot;
+      ],
+      &quot;colorLocked&quot;: true,
+      &quot;pin&quot;: &quot;Pin Up&quot;,
+      &quot;layout&quot;: &quot;&quot;,
+      &quot;logoImg&quot;: &quot;(omitted in compact preview \u2014 use original backup JSON for full base64)&quot;,
+      &quot;layoutImg&quot;: &quot;&quot;
+    }
+  ],
+  &quot;patterns&quot;: [
+    {
+      &quot;id&quot;: &quot;p1&quot;,
+      &quot;name&quot;: &quot;Typical House Shot (41 ft)&quot;,
+      &quot;specs&quot;: &quot;Length: 41 ft | Volume: 23.0 mL (14.5 mL Fwd / 8.5 mL Rev) | Ratio: 10:1 | Surface: Synthetic Lanes (High-friction outside, flooded center)&quot;,
+      &quot;enrichmentSource&quot;: &quot;ai&quot;,
+      &quot;enrichedAt&quot;: 1797882057537
+    },
+    {
+      &quot;id&quot;: &quot;p1797865544888&quot;,
+      &quot;name&quot;: &quot;Kegel Stone Street - AMF Woodstock&quot;,
+      &quot;specs&quot;: &quot;Length: 42 ft | Volume: 23.15 mL (11.50 mL Fwd / 11.65 mL Rev) | Ratio: 10.5:1 | Surface: Synthetic AMF HPL (Moderate-High Friction House Pattern)&quot;,
+      &quot;enrichmentSource&quot;: &quot;ai&quot;,
+      &quot;enrichedAt&quot;: 1797889500061
+    }
+  ],
+  &quot;recs&quot;: {
+    &quot;p1797865544888&quot;: {
+      &quot;fresh&quot;: [
+        [
+          &quot;b1797865163787&quot;,
+          &quot;18 (R)&quot;,
+          &quot;10 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Firm wrist, up the back&quot;,
+          15,
+          &quot;Proven 290/279 look; move 1 board left or add 2 deg rotation to carry the solid 9-pin (layout unverified).&quot;
+        ],
+        [
+          &quot;b1&quot;,
+          &quot;20 (R)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Neutral wrist, smooth roll&quot;,
+          20,
+          &quot;Stronger asym solid digs into 23.15 mL fresh oil for extra entry angle if Hammerhead leaves flat corners.&quot;
+        ],
+        [
+          &quot;b1797865190457&quot;,
+          &quot;17 (R)&quot;,
+          &quot;9 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Stay behind ball, controlled&quot;,
+          10,
+          &quot;Cleaner HK22 pearl plays straighter up the 10.5:1 track early without overhooking off the friction (layout unverified).&quot;
+        ]
+      ],
+      &quot;transition&quot;: [
+        [
+          &quot;b1&quot;,
+          &quot;22 (L)&quot;,
+          &quot;12 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Soft release, clear heads&quot;,
+          25,
+          &quot;Asym core handles early lane shine while pushing through midlane transition to preserve pocket angle.&quot;
+        ],
+        [
+          &quot;b1797865190457&quot;,
+          &quot;20 (R)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Smooth roll, stay behind&quot;,
+          20,
+          &quot;Steps down in surface once fronts hook early, maintaining energy downlane on HPL friction (layout unverified).&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;19 (R)&quot;,
+          &quot;10 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Up the back, firm wrist&quot;,
+          10,
+          &quot;Control bailout option; lower 0.039 diff tames jumpy wet/dry cliff on the 10.5:1 house shot (layout unverified).&quot;
+        ]
+      ],
+      &quot;burn&quot;: [
+        [
+          &quot;b1797865190457&quot;,
+          &quot;23 (L)&quot;,
+          &quot;13 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Open shoulders, soft hand&quot;,
+          30,
+          &quot;HK22 pearl clears burned heads easily and stores energy for the backend on high-friction AMF HPL (layout unverified).&quot;
+        ],
+        [
+          &quot;b1&quot;,
+          &quot;25 (L)&quot;,
+          &quot;14 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Lift through, open angles&quot;,
+          35,
+          &quot;Migrate deep inside to find leftover middle oil; 50x4.5x35 asym layout recovers cleanly off the dry.&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;21 (L)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Straighter through fronts&quot;,
+          10,
+          &quot;Keep angles closed up the track if deep inside lines lose carry on burned backends (layout unverified).&quot;
+        ]
+      ],
+      &quot;carrydown&quot;: [
+        [
+          &quot;b1&quot;,
+          &quot;21 (L)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Firm wrist, strong roll&quot;,
+          25,
+          &quot;Aggression solid cover and 0.058 asym diff cut straight through pushed-down oil at 42 feet.&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;18 (R)&quot;,
+          &quot;10 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Up the back, early roll&quot;,
+          15,
+          &quot;Solid cover reads midlane early before hitting carrydown; tighten target slightly to hold pocket (layout unverified).&quot;
+        ],
+        [
+          &quot;b1797865190457&quot;,
+          &quot;17 (R)&quot;,
+          &quot;9 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Reduce rotation, square up&quot;,
+          10,
+          &quot;Play closer to the dry friction outside the carrydown puddle so the pearl shell recovers on time (layout unverified).&quot;
+        ]
+      ],
+      &quot;crankers&quot;: [
+        [
+          &quot;b1797865190457&quot;,
+          &quot;22 (L)&quot;,
+          &quot;12 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Firm wrist, smooth roll&quot;,
+          20,
+          &quot;Clean HK22 pearl gets through the front friction created by high-rev crankers without burning up (layout unverified).&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;20 (R)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Up the back, calm hand&quot;,
+          15,
+          &quot;Lower 0.039 diff blends out erratic wet/dry cliffs left by heavy rev-rate traffic (layout unverified).&quot;
+        ],
+        [
+          &quot;b1&quot;,
+          &quot;24 (L)&quot;,
+          &quot;13 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Open angles, soft release&quot;,
+          25,
+          &quot;Follow cranker oil depletion inside; asym core turns the corner once you cross into fresh middle oil.&quot;
+        ]
+      ]
+    },
+    &quot;p1&quot;: {
+      &quot;fresh&quot;: [
+        [
+          &quot;b1&quot;,
+          &quot;18 (R)&quot;,
+          &quot;10 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Stay behind the ball with a smooth roll&quot;,
+          15,
+          &quot;Use the strong asymmetric core and solid cover to create early traction on the 41ft fresh oil, keeping breakpoint around board 9.&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;17 (R)&quot;,
+          &quot;9 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Firm wrist, straight up the back&quot;,
+          10,
+          &quot;At 16 lb with a symmetric lower-diff solid cover, this gives a smoother, more controllable arc if the Widow 3.0 hooks too early (layout approximate).&quot;
+        ],
+        [
+          &quot;b1797865190457&quot;,
+          &quot;19 (R)&quot;,
+          &quot;10 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Light side roll through release&quot;,
+          20,
+          &quot;Clean HK22 pearl cover clears the heads easily if the outer friction is hooking early on the fresh (layout approximate).&quot;
+        ]
+      ],
+      &quot;transition&quot;: [
+        [
+          &quot;b1797865190457&quot;,
+          &quot;21 (L)&quot;,
+          &quot;12 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Smooth release with slight rotation&quot;,
+          25,
+          &quot;As the track dries up, transition to the cleaner pearl cover to retain energy through the fronts and store it for a crisp backend move (layout approximate).&quot;
+        ],
+        [
+          &quot;b1&quot;,
+          &quot;23 (L)&quot;,
+          &quot;13 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Soften hand, roll end-over-end&quot;,
+          20,
+          &quot;Move left into the heavier center oil so the solid cover has enough lubricant to delay its hook until the 41ft breakpoint.&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;19 (R)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Firm wrist, minimal rotation&quot;,
+          10,
+          &quot;Bailout control option: the symmetric low-diff core prevents over-reaction off dry spots as the pattern breaks down (layout approximate).&quot;
+        ]
+      ],
+      &quot;burn&quot;: [
+        [
+          &quot;b1797865190457&quot;,
+          &quot;24 (L)&quot;,
+          &quot;14 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Soft, relaxed hand through the release&quot;,
+          20,
+          &quot;Play deeper inside the flooded center oil with the pearl cover to clear burnt heads and still finish strong at the pins (layout approximate).&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;21 (L)&quot;,
+          &quot;12 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Straight up the back, reduce axis rotation&quot;,
+          5,
+          &quot;When backends get overly jumpy, use this symmetric solid to tame down-lane reaction and control the pocket (layout approximate).&quot;
+        ],
+        [
+          &quot;b1&quot;,
+          &quot;26 (L)&quot;,
+          &quot;15 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Open shoulders slightly, soft release&quot;,
+          25,
+          &quot;Last-resort deep inside line; keep the ball in the remaining center puddle as long as possible before hitting dry friction.&quot;
+        ]
+      ],
+      &quot;carrydown&quot;: [
+        [
+          &quot;b1&quot;,
+          &quot;20 (R)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Stay behind the ball, firm through release&quot;,
+          15,
+          &quot;Strong solid cover and 0.058 diff cut right through pushed-down oil at the 41ft mark without skidding past the breakpoint.&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;19 (R)&quot;,
+          &quot;10 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Up the back, early roll&quot;,
+          10,
+          &quot;Heavy 16 lb solid cover helps read the midlane early and blend out wet-dry carrydown spots (layout approximate).&quot;
+        ],
+        [
+          &quot;b1797865190457&quot;,
+          &quot;21 (L)&quot;,
+          &quot;11 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Add slight rotation to help shape&quot;,
+          30,
+          &quot;Lower 2.481 RG helps the pearl rev up earlier in carrydown while HK22 provides backend bite (layout approximate).&quot;
+        ]
+      ],
+      &quot;crankers&quot;: [
+        [
+          &quot;b1797865190457&quot;,
+          &quot;25 (L)&quot;,
+          &quot;15 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Firm wrist, project right toward the friction&quot;,
+          30,
+          &quot;Higher rev rates need the cleaner HK22 pearl to get through the fronts without burning up before the 41ft breakpoint (layout approximate).&quot;
+        ],
+        [
+          &quot;b1797865163787&quot;,
+          &quot;23 (L)&quot;,
+          &quot;14 (R)&quot;,
+          &quot;Index &amp; pinky spread&quot;,
+          &quot;Keep hand up the back, reduce rotation&quot;,
+          15,
+          &quot;Lower 0.039 diff symmetric core prevents high-rev players from hooking too early or jumping violently off the dry outside boards (layout approximate).&quot;
+        ],
+        [
+          &quot;b1&quot;,
+          &quot;27 (L)&quot;,
+          &quot;16 (R)&quot;,
+          &quot;Index spread, pinky tucked&quot;,
+          &quot;Smooth release, avoid grabbing at the bottom&quot;,
+          25,
+          &quot;Requires deep inside angles in the heavy center oil so a high-rev release does not lose energy too early in the midlane.&quot;
+        ]
+      ]
+    }
+  },
+  &quot;lastSyncedAt&quot;: {
+    &quot;p1797865544888&quot;: 1798043430929,
+    &quot;p1&quot;: 1798043465137
+  },
+  &quot;shotEvents&quot;: {},
+  &quot;notes&quot;: {
+    &quot;p1797865544888&quot;: [
+      {
+        &quot;ballId&quot;: &quot;b1797865163787&quot;,
+        &quot;slotKey&quot;: &quot;b1797865163787__1&quot;,
+        &quot;condition&quot;: &quot;fresh&quot;,
+        &quot;text&quot;: &quot;Shot a 290 last week 9/ in the first frame, 279 last night solid 9 pin on the 4th&quot;,
+        &quot;ts&quot;: 1797964787076
+      }
+    ]
+  },
+  &quot;feedback&quot;: {
+    &quot;p1797865544888&quot;: [
+      &quot;Hammer Hammerhead (fresh) Note: Shot a 290 last week 9/ in the first frame, 279 last night solid 9 pin on the 4th&quot;
+    ]
+  }
+}</script>
+  <script>
+    const data = JSON.parse(document.getElementById("strikelab-backup").textContent);
+    const ballMap = Object.fromEntries(data.balls.map(b => [b.id, b]));
+
+    // Tabs
+    const tabs = document.querySelectorAll(".tab");
+    const views = {
+      strategy: document.getElementById("view-strategy"),
+      arsenal: document.getElementById("view-arsenal"),
+      patterns: document.getElementById("view-patterns"),
+      json: document.getElementById("view-json")
+    };
+    tabs.forEach(tab => {
+      tab.addEventListener("click", () => {
+        tabs.forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        Object.values(views).forEach(v => v.classList.add("hidden"));
+        views[tab.dataset.view].classList.remove("hidden");
+      });
+    });
+
+    // Patterns dropdown & cards
+    const patternSelect = document.getElementById("patternSelect");
+    const conditionSelect = document.getElementById("conditionSelect");
+    const patternsGrid = document.getElementById("patternsGrid");
+    data.patterns.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.name;
+      patternSelect.appendChild(opt);
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `<h3>${p.name}</h3><div class="meta">${p.specs}</div><div style="margin-top:8px;"><span class="pill">ID: ${p.id}</span></div>`;
+      patternsGrid.appendChild(card);
+    });
+
+    // Balls cards
+    const ballsGrid = document.getElementById("ballsGrid");
+    data.balls.forEach(b => {
+      const swatches = (b.colors || []).map(c => `<span class="swatch" style="background:${c}"></span>`).join("");
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <h3>${b.name} <span class="pill">${b.weight}</span></h3>
+        <div class="meta">${b.cover}</div>
+        <div class="meta" style="margin-top:4px;">${b.specs}</div>
+        <div class="swatches">${swatches}</div>
+        <div class="meta">Pin: <strong>${b.pin || "—"}</strong> • Layout: <strong>${b.layout || "Blank"}</strong></div>
+      `;
+      ballsGrid.appendChild(card);
+    });
+
+    // Strategy render
+    function renderStrategy() {
+      const pid = patternSelect.value;
+      const cond = conditionSelect.value;
+      const pat = data.patterns.find(p => p.id === pid);
+      document.getElementById("patternSpecs").textContent = pat ? pat.specs : "";
+
+      const fb = data.feedback?.[pid] || [];
+      const fbBox = document.getElementById("feedbackBox");
+      fbBox.innerHTML = fb.length
+        ? `<div class="feedback"><strong>Logged Feedback:</strong> ${fb.join(" • ")}</div>`
+        : "";
+
+      const rows = data.recs?.[pid]?.[cond] || [];
+      const tbody = document.getElementById("recsBody");
+      tbody.innerHTML = rows.map((r, idx) => {
+        const [bid, feet, target, grip, release, handSet, note] = r;
+        const b = ballMap[bid];
+        return `
+          <tr>
+            <td>#${idx + 1}</td>
+            <td><strong>${b ? b.name : bid}</strong><div class="meta">${b ? b.weight : ""}</div></td>
+            <td>${feet}</td>
+            <td>${target}</td>
+            <td>${grip}</td>
+            <td>${release}</td>
+            <td>${handSet}°</td>
+            <td>${note}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+    patternSelect.addEventListener("change", renderStrategy);
+    conditionSelect.addEventListener("change", renderStrategy);
+    renderStrategy();
+
+    // JSON view & actions
+    const rawText = JSON.stringify(data, null, 2);
+    document.getElementById("jsonPre").textContent = rawText;
+
+    document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+      const blob = new Blob([rawText], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "strikelab-backup-3balls-2patterns.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText(rawText);
+      alert("JSON copied to clipboard.");
+    });
+  </script>
+</body>
+</html>
