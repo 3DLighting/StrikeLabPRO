@@ -2,206 +2,431 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>StrikeLab Pro</title>
-  <!-- Replace ./styles.css with your actual demov5 CSS file -->
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Paste your demov5 HTML shell/markup here if index.html is not purely JS-rendered -->
-  <div id="app"></div>
 
-  <script type="application/json" id="strikelab-seed-data">
-  {
-    "version": "8.0",
-    "schemaVersion": 8,
-    "exportedAt": "2026-12-23T16:31:33.205Z",
-    "profile": {
-      "name": "Mr. 800",
-      "hand": "RH",
-      "style": "Stroker",
-      "speed": 16,
-      "rev": 275,
-      "pap": ""
-    },
-    "balls": [
-      {
-        "id": "b1",
-        "name": "Hammer Black Widow 3.0",
-        "weight": "15 lb",
-        "cover": "HK22 - Aggression Solid Reactive",
-        "specs": "RG 2.500 • Diff 0.058 • Asym",
-        "color": "#e65100",
-        "colors": ["#ff6600", "#e65100", "#1c1c1c"],
-        "colorLocked": true,
-        "pin": "Pin Up",
-        "layout": "50 x 4.5 x 35",
-        "logoImg": "",
-        "layoutImg": ""
-      },
-      {
-        "id": "b1797865163787",
-        "name": "Hammer Hammerhead",
-        "weight": "16 lb",
-        "cover": "Aggression Solid Reactive",
-        "specs": "RG 2.500 • Diff 0.039 • Sym",
-        "color": "#1e88e5",
-        "colors": ["#1c2d42", "#00e676", "#1e88e5"],
-        "colorLocked": true,
-        "pin": "Pin Up",
-        "layout": "",
-        "logoImg": "",
-        "layoutImg": ""
-      },
-      {
-        "id": "b1797865190457",
-        "name": "Hammer Hammerhead Pearl",
-        "weight": "15 lb",
-        "cover": "HK22 - Aggression Pearl Reactive",
-        "specs": "RG 2.481 • Diff 0.048 • Sym",
-        "color": "#212121",
-        "colors": ["#ffd600", "#9e9e9e", "#212121"],
-        "colorLocked": true,
-        "pin": "Pin Up",
-        "layout": "",
-        "logoImg": "",
-        "layoutImg": ""
-      }
-    ],
-    "patterns": [
-      {
-        "id": "p1",
-        "name": "Typical House Shot (41 ft)",
-        "specs": "Length: 41 ft | Volume: 23.0 mL (14.5 mL Fwd / 8.5 mL Rev) | Ratio: 10:1 | Surface: Synthetic Lanes (High-friction outside, flooded center)",
-        "enrichmentSource": "ai",
-        "enrichedAt": 1797882057537
-      },
-      {
-        "id": "p1797865544888",
-        "name": "Kegel Stone Street - AMF Woodstock",
-        "specs": "Length: 42 ft | Volume: 23.15 mL (11.50 mL Fwd / 11.65 mL Rev) | Ratio: 10.5:1 | Surface: Synthetic AMF HPL (Moderate-High Friction House Pattern)",
-        "enrichmentSource": "ai",
-        "enrichedAt": 1797889500061
-      }
-    ],
-    "recs": {
-      "p1797865544888": {
-        "fresh": [
-          ["b1797865163787", "18 (R)", "10 (R)", "Index & pinky spread", "Firm wrist, up the back", 15, "Proven 290/279 look; move 1 board left or add 2 deg rotation to carry the solid 9-pin (layout unverified)."],
-          ["b1", "20 (R)", "11 (R)", "Index & pinky spread", "Neutral wrist, smooth roll", 20, "Stronger asym solid digs into 23.15 mL fresh oil for extra entry angle if Hammerhead leaves flat corners."],
-          ["b1797865190457", "17 (R)", "9 (R)", "Index spread, pinky tucked", "Stay behind ball, controlled", 10, "Cleaner HK22 pearl plays straighter up the 10.5:1 track early without overhooking off the friction (layout unverified)."]
-        ],
-        "transition": [
-          ["b1", "22 (L)", "12 (R)", "Index & pinky spread", "Soft release, clear heads", 25, "Asym core handles early lane shine while pushing through midlane transition to preserve pocket angle."],
-          ["b1797865190457", "20 (R)", "11 (R)", "Index & pinky spread", "Smooth roll, stay behind", 20, "Steps down in surface once fronts hook early, maintaining energy downlane on HPL friction (layout unverified)."],
-          ["b1797865163787", "19 (R)", "10 (R)", "Index spread, pinky tucked", "Up the back, firm wrist", 10, "Control bailout option; lower 0.039 diff tames jumpy wet/dry cliff on the 10.5:1 house shot (layout unverified)."]
-        ],
-        "burn": [
-          ["b1797865190457", "23 (L)", "13 (R)", "Index & pinky spread", "Open shoulders, soft hand", 30, "HK22 pearl clears burned heads easily and stores energy for the backend on high-friction AMF HPL (layout unverified)."],
-          ["b1", "25 (L)", "14 (R)", "Index & pinky spread", "Lift through, open angles", 35, "Migrate deep inside to find leftover middle oil; 50x4.5x35 asym layout recovers cleanly off the dry."],
-          ["b1797865163787", "21 (L)", "11 (R)", "Index spread, pinky tucked", "Straighter through fronts", 10, "Keep angles closed up the track if deep inside lines lose carry on burned backends (layout unverified)."]
-        ],
-        "carrydown": [
-          ["b1", "21 (L)", "11 (R)", "Index & pinky spread", "Firm wrist, strong roll", 25, "Aggression solid cover and 0.058 asym diff cut straight through pushed-down oil at 42 feet."],
-          ["b1797865163787", "18 (R)", "10 (R)", "Index & pinky spread", "Up the back, early roll", 15, "Solid cover reads midlane early before hitting carrydown; tighten target slightly to hold pocket (layout unverified)."],
-          ["b1797865190457", "17 (R)", "9 (R)", "Index spread, pinky tucked", "Reduce rotation, square up", 10, "Play closer to the dry friction outside the carrydown puddle so the pearl shell recovers on time (layout unverified)."]
-        ],
-        "crankers": [
-          ["b1797865190457", "22 (L)", "12 (R)", "Index & pinky spread", "Firm wrist, smooth roll", 20, "Clean HK22 pearl gets through the front friction created by high-rev crankers without burning up (layout unverified)."],
-          ["b1797865163787", "20 (R)", "11 (R)", "Index & pinky spread", "Up the back, calm hand", 15, "Lower 0.039 diff blends out erratic wet/dry cliffs left by heavy rev-rate traffic (layout unverified)."],
-          ["b1", "24 (L)", "13 (R)", "Index & pinky spread", "Open angles, soft release", 25, "Follow cranker oil depletion inside; asym core turns the corner once you cross into fresh middle oil."]
-        ]
-      },
-      "p1": {
-        "fresh": [
-          ["b1", "18 (R)", "10 (R)", "Index & pinky spread", "Stay behind the ball with a smooth roll", 15, "Use the strong asymmetric core and solid cover to create early traction on the 41ft fresh oil, keeping breakpoint around board 9."],
-          ["b1797865163787", "17 (R)", "9 (R)", "Index & pinky spread", "Firm wrist, straight up the back", 10, "At 16 lb with a symmetric lower-diff solid cover, this gives a smoother, more controllable arc if the Widow 3.0 hooks too early (layout approximate)."],
-          ["b1797865190457", "19 (R)", "10 (R)", "Index spread, pinky tucked", "Light side roll through release", 20, "Clean HK22 pearl cover clears the heads easily if the outer friction is hooking early on the fresh (layout approximate)."]
-        ],
-        "transition": [
-          ["b1797865190457", "21 (L)", "12 (R)", "Index spread, pinky tucked", "Smooth release with slight rotation", 25, "As the track dries up, transition to the cleaner pearl cover to retain energy through the fronts and store it for a crisp backend move (layout approximate)."],
-          ["b1", "23 (L)", "13 (R)", "Index spread, pinky tucked", "Soften hand, roll end-over-end", 20, "Move left into the heavier center oil so the solid cover has enough lubricant to delay its hook until the 41ft breakpoint."],
-          ["b1797865163787", "19 (R)", "11 (R)", "Index & pinky spread", "Firm wrist, minimal rotation", 10, "Bailout control option: the symmetric low-diff core prevents over-reaction off dry spots as the pattern breaks down (layout approximate)."]
-        ],
-        "burn": [
-          ["b1797865190457", "24 (L)", "14 (R)", "Index spread, pinky tucked", "Soft, relaxed hand through the release", 20, "Play deeper inside the flooded center oil with the pearl cover to clear burnt heads and still finish strong at the pins (layout approximate)."],
-          ["b1797865163787", "21 (L)", "12 (R)", "Index & pinky spread", "Straight up the back, reduce axis rotation", 5, "When backends get overly jumpy, use this symmetric solid to tame down-lane reaction and control the pocket (layout approximate)."],
-          ["b1", "26 (L)", "15 (R)", "Index spread, pinky tucked", "Open shoulders slightly, soft release", 25, "Last-resort deep inside line; keep the ball in the remaining center puddle as long as possible before hitting dry friction."]
-        ],
-        "carrydown": [
-          ["b1", "20 (R)", "11 (R)", "Index & pinky spread", "Stay behind the ball, firm through release", 15, "Strong solid cover and 0.058 diff cut right through pushed-down oil at the 41ft mark without skidding past the breakpoint."],
-          ["b1797865163787", "19 (R)", "10 (R)", "Index & pinky spread", "Up the back, early roll", 10, "Heavy 16 lb solid cover helps read the midlane early and blend out wet-dry carrydown spots (layout approximate)."],
-          ["b1797865190457", "21 (L)", "11 (R)", "Index spread, pinky tucked", "Add slight rotation to help shape", 30, "Lower 2.481 RG helps the pearl rev up earlier in carrydown while HK22 provides backend bite (layout approximate)."]
-        ],
-        "crankers": [
-          ["b1797865190457", "25 (L)", "15 (R)", "Index & pinky spread", "Firm wrist, project right toward the friction", 30, "Higher rev rates need the cleaner HK22 pearl to get through the fronts without burning up before the 41ft breakpoint (layout approximate)."],
-          ["b1797865163787", "23 (L)", "14 (R)", "Index & pinky spread", "Keep hand up the back, reduce rotation", 15, "Lower 0.039 diff symmetric core prevents high-rev players from hooking too early or jumping violently off the dry outside boards (layout approximate)."],
-          ["b1", "27 (L)", "16 (R)", "Index spread, pinky tucked", "Smooth release, avoid grabbing at the bottom", 25, "Requires deep inside angles in the heavy center oil so a high-rev release does not lose energy too early in the midlane."]
-        ]
-      }
-    },
-    "lastSyncedAt": {
-      "p1797865544888": 1798043430929,
-      "p1": 1798043465137
-    },
-    "shotEvents": {},
-    "notes": {
-      "p1797865544888": [
-        {
-          "ballId": "b1797865163787",
-          "slotKey": "b1797865163787__1",
-          "condition": "fresh",
-          "text": "Shot a 290 last week 9/ in the first frame, 279 last night solid 9 pin on the 4th",
-          "ts": 1797964787076
-        }
-      ]
-    },
-    "feedback": {
-      "p1797865544888": [
-        "Hammer Hammerhead (fresh) Note: Shot a 290 last week 9/ in the first frame, 279 last night solid 9 pin on the 4th"
-      ]
-    }
-  }
-  </script>
+  <!-- Sticky Header -->
+  <header class="app-header">
+    <div class="brand-wrap">
+      <div class="sl-emblem" aria-label="StrikeLab Pro">SL</div>
+      <div>
+        <div class="brand-title">StrikeLab Pro</div>
+        <div class="brand-sub" id="headerSubtitle">RH Tweener • 16 mph • 320 RPM</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- 1. PROFILE TAB -->
+    <section id="screen-profile" class="screen">
+      <div class="card">
+        <h2 class="card-title">Bowler Profile</h2>
+        <p class="card-sub">Personalizes board lines, breakpoint targets, and ball angles for your style.</p>
+        <div class="grid-2">
+          <div class="field">
+            <label for="profName">Bowler Name</label>
+            <input id="profName" class="input" type="text" placeholder="Alex" />
+          </div>
+          <div class="field">
+            <label for="profHand">Handedness</label>
+            <select id="profHand" class="select">
+              <option value="RH">Right-Handed (RH)</option>
+              <option value="LH">Left-Handed (LH)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="profStyle">Release Style</label>
+            <select id="profStyle" class="select">
+              <option value="Stroker">Stroker</option>
+              <option value="Tweener">Tweener</option>
+              <option value="Cranker">Cranker / Power</option>
+              <option value="Two-Handed">Two-Handed</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="profSpeed">Ball Speed (mph)</label>
+            <input id="profSpeed" class="input" type="number" step="0.5" min="10" max="24" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="profRev">Rev Rate (RPM)</label>
+            <input id="profRev" class="input" type="number" step="10" min="100" max="650" />
+          </div>
+          <div class="field">
+            <label for="profPap">PAP (Optional)</label>
+            <input id="profPap" class="input" type="text" placeholder='e.g. 5" over, 1/2" up' />
+          </div>
+        </div>
+        <button class="btn btn-primary btn-block" onclick="saveProfile()">Save Profile</button>
+      </div>
+
+      <!-- Optional Isolated BYOK API Key -->
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Optional 1-Tap AI Key (BYOK)</h3>
+        <p class="card-sub">Leave blank to use free copy-paste StrikeLab Pro Sync. If you add a free Google Gemini API key, it is masked, stored separately in this browser only, and never included in JSON backups.</p>
+        <div class="field">
+          <label for="byokKeyInput">Gemini API Key (Masked)</label>
+          <input id="byokKeyInput" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="AIzaSy..." />
+        </div>
+        <div class="action-grid">
+          <button class="btn btn-primary" onclick="saveByokKey()">Save Key</button>
+          <button class="btn btn-soft" onclick="clearByokKey()">Clear Key</button>
+        </div>
+      </div>
+
+      <!-- Data & Backup -->
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Data &amp; Backup</h3>
+        <p class="card-sub">Export your arsenal, oil patterns, and cached strategies—or reset back to starter defaults.</p>
+        <div class="action-grid">
+          <button class="btn btn-soft" onclick="exportBackup()">Export JSON</button>
+          <button class="btn btn-soft" onclick="triggerImport()">Import JSON</button>
+          <button class="btn" onclick="resetAppDefaults()">Reset</button>
+        </div>
+        <input id="importFileInput" type="file" accept=".json,application/json" style="display:none;" onchange="handleImportFile(event)" />
+      </div>
+    </section>
+
+    <!-- 2. ARSENAL TAB -->
+    <section id="screen-arsenal" class="screen">
+      <div class="card">
+        <h2 class="card-title">Bowling Arsenal</h2>
+        <p class="card-sub">Tap a ball to preview its coverstock theme. Add new balls with just Name &amp; Weight—use Sync to fill coverstock, colors &amp; pattern telemetry separately from Strategy.</p>
+        <div class="action-grid">
+          <button class="btn btn-primary" onclick="openBallModal()">+ Add Ball</button>
+          <button class="btn btn-primary" onclick="syncArsenalFromPage()">AI-Refresh</button>
+          <button class="btn btn-soft" onclick="exportBackup()">Export JSON</button>
+          <button class="btn btn-soft" onclick="triggerImport()">Import JSON</button>
+          <button class="btn" onclick="resetAppDefaults()">Reset</button>
+        </div>
+      </div>
+
+      <div id="arsenalList"></div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <h3 class="card-title" style="font-size:18px;margin:0;">Centers &amp; Oil Patterns</h3>
+          <button class="btn btn-primary btn-sm" onclick="openPatternModal()">+ Add Pattern</button>
+        </div>
+        <p class="card-sub">Save each bowling center or tournament pattern. Synced game plans stay saved offline per pattern.</p>
+        <div id="patternList"></div>
+      </div>
+    </section>
+
+    <!-- 3. STRIKELAB PRO SYNC TAB -->
+    <section id="screen-sync" class="screen">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <h2 class="card-title" style="margin:0;">StrikeLab Pro Sync</h2>
+          <span id="syncStatusBadge" class="badge">Needs Sync</span>
+        </div>
+        <p class="card-sub">Sync a game plan by oil pattern, refresh selected balls &amp; patterns, or update strategy with saved lane notes.</p>
+
+        <div class="field">
+          <label for="syncModeSelect">Sync Type</label>
+          <select id="syncModeSelect" class="select" onchange="setSyncMode(this.value)">
+            <option value="pattern">Game Plan Sync</option>
+            <option value="arsenal">Arsenal &amp; Pattern Refresh</option>
+            <option value="strategy">Strategy Update with Notes</option>
+          </select>
+          <p id="syncModeHint" class="card-sub" style="margin-top:6px;"></p>
+        </div>
+
+        <!-- Sub-menu 1: Game Plan Sync (default) -->
+        <div id="syncSubPattern" class="field">
+          <label for="syncPatternSelect">Select Oil Pattern</label>
+          <select id="syncPatternSelect" class="select" onchange="onSyncPatternChange()"></select>
+        </div>
+
+        <!-- Sub-menu 2: Arsenal & Pattern Refresh (multi-select) -->
+        <div id="syncSubArsenal" class="field" style="display:none;">
+          <span class="section-label">Balls to Refresh</span>
+          <div id="refreshBallChecklist" class="checklist"></div>
+          <span class="section-label" style="margin-top:12px;">Patterns to Refresh</span>
+          <div id="refreshPatternChecklist" class="checklist"></div>
+        </div>
+
+        <!-- Sub-menu 3: Strategy Update with Notes (all patterns, active badged) -->
+        <div id="syncSubStrategy" class="field" style="display:none;margin-bottom:12px;">
+          <div class="card-sub" style="margin-bottom:8px;">
+            Active center: <strong id="syncActiveCenterLabel"></strong>
+          </div>
+          <span class="section-label">Lane Patterns &amp; Saved Notes</span>
+          <div id="strategyPatternList" class="checklist"></div>
+        </div>
+
+        <!-- Optional 1-Tap BYOK Button (shown when key is saved) -->
+        <div id="byokSyncWrap" style="display:none;margin-bottom:12px;">
+          <button id="byokAutoSyncBtn" class="btn btn-primary btn-block" onclick="runByokAutoSync()">Auto-Sync Now</button>
+          <div id="aiSyncStatus" style="margin-top:8px;font-size:13px;"></div>
+        </div>
+
+        <span class="section-label">Zero-Key Copy &amp; Launch</span>
+        <div class="action-grid" style="margin-bottom:12px;">
+          <button class="btn btn-primary" onclick="copyAndOpenAI('google')">Copy &amp; Open Google AI Mode</button>
+          <button class="btn btn-soft" onclick="copyAndOpenAI('chatgpt')">Copy &amp; Open ChatGPT</button>
+          <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
+        </div>
+
+        <div class="field">
+          <label for="aiJsonInput">Paste AI JSON Response Here</label>
+          <textarea id="aiJsonInput" class="textarea" placeholder="Paste the JSON returned by Google AI Mode or ChatGPT here..."></textarea>
+        </div>
+        <div class="action-grid">
+          <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save</button>
+          <button type="button" class="btn btn-soft" onclick="clearAiJsonInput()">Clear</button>
+        </div>
+        <p class="sync-disclaimer" role="note">AI suggestions can be wrong or incomplete. Verify ball specs, layouts, and lane adjustments before throwing.</p>
+      </div>
+    </section>
+
+    <!-- 4. STRATEGY TAB -->
+    <section id="screen-strategy" class="screen active">
+      <div class="card">
+        <span class="section-label">Active Center / Oil Pattern</span>
+        <div id="strategyPatternPills" class="pill-row"></div>
+        <div id="activePatternSpecs" class="card-sub" style="margin-bottom:12px;"></div>
+
+        <span class="section-label">Lane Breakdown Condition</span>
+        <div id="strategyCondPills" class="pill-row"></div>
+
+        <!-- Per-Pattern Shot Feedback Log -->
+        <div id="patternFeedbackBox" class="pro-tip-box" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+            <strong style="font-size:13px;">Session Feedback Logged for This Pattern</strong>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button class="btn btn-primary btn-sm" onclick="syncStrategyFromFeedback()">Sync</button>
+              <button class="btn btn-sm" onclick="clearPatternFeedback()">Clear Log</button>
+            </div>
+          </div>
+          <div id="patternFeedbackText" style="font-size:14px;"></div>
+        </div>
+      </div>
+
+      <div id="strategyCards"></div>
+    </section>
+
+    <!-- 5. SUPPORT TAB -->
+    <section id="screen-support" class="screen">
+      <div class="card">
+        <h2 class="card-title">Free for Every Bowler — No Ads, No Subscriptions</h2>
+        <p class="card-sub">Beat your average by 20+ pins or climbing the league standings? Toss a few bucks in the tip jar to support ongoing updates.</p>
+
+        <div class="action-grid" style="margin-bottom:12px;">
+          <a class="btn btn-paypal" href="https://www.paypal.com/qrcodes/managed/7f08d56d-e76f-4ede-8eb9-c3da82ea68bb?utm_source=hawk_quick_link" target="_blank" rel="noopener noreferrer">Support via PayPal</a>
+          <a class="btn btn-cashapp" href="https://cash.app/$3DLighting" target="_blank" rel="noopener noreferrer">Cash App ($3DLighting)</a>
+        </div>
+
+        <button class="btn btn-soft btn-block" onclick="toggleQrGrid()">Show / Hide Scannable QR Codes</button>
+
+        <div id="qrGridWrap" class="qr-grid" style="display:none;">
+          <div class="qr-box">
+            <img id="paypalQrImg" alt="PayPal QR Code" width="140" height="140" />
+            <div style="font-weight:800;font-size:14px;">PayPal</div>
+            <div style="font-size:12px;color:var(--muted);">Scan with phone camera</div>
+          </div>
+          <div class="qr-box">
+            <img id="cashappQrImg" alt="Cash App QR Code" width="140" height="140" />
+            <div style="font-weight:800;font-size:14px;">Cash App ($3DLighting)</div>
+            <div style="font-size:12px;color:var(--muted);">Scan with phone camera</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Share &amp; Contact</h3>
+        <p class="card-sub">Bowl with teammates who want better ball matchups? Share StrikeLab Pro or reach out with feedback.</p>
+        <div class="action-grid">
+          <button class="btn btn-primary" onclick="shareApp()">Share StrikeLab Pro with a Friend</button>
+          <a class="btn btn-soft" href="mailto:info@3dlighting.us?subject=StrikeLab%20Pro%20Feedback">Email info@3dlighting.us</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="font-size:18px;">Quick FAQ</h3>
+        <details class="faq-item">
+          <summary>How does Per-Pattern AI Sync work?</summary>
+          <p>Select tonight's oil pattern in StrikeLab Pro Sync, copy the prompt into Google AI Mode or ChatGPT, and paste the JSON response back. It auto-fills new ball specs/colors, concise lane telemetry, and saves all 5 breakdown game plans offline for that pattern.</p>
+        </details>
+        <details class="faq-item">
+          <summary>What's the difference between Arsenal &amp; Pattern Refresh and Strategy Update with Notes?</summary>
+          <p>Arsenal &amp; Pattern Refresh updates selected ball specs, coverstock colors, and oil pattern telemetry without overwriting cached strategy. Strategy Update with Notes re-evaluates lines and ball rankings using your saved notes and shot feedback for the active pattern.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Do I need a Gemini API key (BYOK) to use StrikeLab Pro?</summary>
+          <p>No. You can use the free copy-and-paste buttons with Google AI Mode or ChatGPT. Adding a Gemini API key in Profile is completely optional for 1-tap auto-syncing; it is masked, stored only in your browser, and never included in JSON backups.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Why isn't my drill layout or ball color updating when I sync?</summary>
+          <p>Once you pick a custom swatch color in the ball editor, it locks so Sync won't overwrite it. If a ball has no drill layout entered, lines are calculated as approximate until you add your layout numbers.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Will my shot feedback and notes be saved after I clear the log?</summary>
+          <p>No—Clear Log permanently removes the session feedback, shot reaction events, and notes for that oil pattern. Use the Sync button next to it first if you want the AI to reevaluate your lines using that feedback.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Where is my arsenal and pattern data stored?</summary>
+          <p>Everything is stored locally in your browser's storage on your device. Use Export JSON in Profile or Arsenal anytime to save a backup file.</p>
+        </details>
+        <details class="faq-item">
+          <summary>How do I use shot feedback to adjust my strategy?</summary>
+          <p>Tap a shot reaction chip on any Strategy ball card during league play. It logs under that oil pattern, updates that card's live Pro Tip, and reevaluates your lines the next time you sync that pattern.</p>
+        </details>
+        <details class="faq-item">
+          <summary>Can I install StrikeLab Pro on my phone's Home Screen?</summary>
+          <p>Yes. Open the site in Safari (iOS) or Chrome (Android), tap Share or the browser menu, and choose Add to Home Screen for full-screen app access.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div id="ballModal" class="modal-backdrop" onclick="if(event.target===this)closeBallModal()">
+    <div class="modal-sheet">
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 id="ballModalTitle" class="card-title" style="margin:0;">Add Bowling Ball</h3>
+          <button type="button" class="btn btn-sm" onclick="closeBallModal()">Close</button>
+        </div>
+
+        <input type="hidden" id="editBallId" />
+        <div class="grid-2">
+          <div class="field">
+            <label for="ballNameInput">Ball Name &amp; Brand</label>
+            <input id="ballNameInput" class="input" type="text" placeholder="e.g. Hammer Black Widow 3.0" />
+          </div>
+          <div class="field">
+            <label for="ballWeightInput">Weight</label>
+            <select id="ballWeightInput" class="select">
+              <option value="16 lb">16 lb</option>
+              <option value="15 lb" selected>15 lb</option>
+              <option value="14 lb">14 lb</option>
+              <option value="13 lb">13 lb</option>
+              <option value="12 lb">12 lb</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Coverstock Theme Color (AI Swatches + Custom Override)</label>
+          <div id="ballSwatchRow" class="swatch-row"></div>
+        </div>
+
+        <div class="field">
+          <label>Visible Pin Position</label>
+          <div id="pinPosPills" class="pill-row"></div>
+        </div>
+
+        <div class="field">
+          <label for="ballLayoutInput">Drill Layout / Surface Notes (Optional)</label>
+          <input id="ballLayoutInput" class="input" type="text" placeholder="e.g. 50 x 4.5 x 35, 2000 Abralon" />
+        </div>
+
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="photo-slot">
+            <div style="font-size:13px;font-weight:800;margin-bottom:6px;">1. Ball Logo Photo</div>
+            <div id="logoPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Logo Photo</span></div>
+            <div class="action-grid" style="justify-content:center;">
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','cam')">Cam</button>
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('logo','file')">File</button>
+              <button type="button" class="btn btn-sm" onclick="clearBallPhoto('logo')">Clear</button>
+            </div>
+            <input id="logoCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
+            <input id="logoFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'logo')" />
+          </div>
+
+          <div class="photo-slot">
+            <div style="font-size:13px;font-weight:800;margin-bottom:6px;">2. Drill Layout Photo</div>
+            <div id="layoutPreview" class="photo-preview"><span style="font-size:12px;color:var(--muted);">No Layout Photo</span></div>
+            <div class="action-grid" style="justify-content:center;">
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','cam')">Cam</button>
+              <button type="button" class="btn btn-sm" onclick="triggerBallPhoto('layout','file')">File</button>
+              <button type="button" class="btn btn-sm" onclick="clearBallPhoto('layout')">Clear</button>
+            </div>
+            <input id="layoutCamInput" type="file" accept="image/*" capture="environment" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
+            <input id="layoutFileInput" type="file" accept="image/*" style="display:none;" onchange="handleBallPhoto(event,'layout')" />
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-soft btn-block" onclick="copyVisionLayoutPrompt()">Copy Vision Layout Prompt for Google AI Mode</button>
+      </div>
+
+      <div class="modal-footer action-grid">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="saveBall()">Save Ball</button>
+        <button type="button" id="deleteBallBtn" class="btn" style="display:none;" onclick="deleteBall()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PATTERN ADD / EDIT MODAL -->
+  <div id="patternModal" class="modal-backdrop" onclick="if(event.target===this)closePatternModal()">
+    <div class="modal-sheet">
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 id="patternModalTitle" class="card-title" style="margin:0;">Add Oil Pattern / Center</h3>
+          <button type="button" class="btn btn-sm" onclick="closePatternModal()">Close</button>
+        </div>
+        <input type="hidden" id="editPatternId" />
+        <div class="field">
+          <label for="patternNameInput">Center or Oil Pattern Name</label>
+          <input id="patternNameInput" class="input" type="text" placeholder="e.g. Bowlero Smyrna House Shot or Kegel Stone Street" />
+        </div>
+        <div class="field">
+          <label for="patternSpecsInput">Lane Telemetry (Optional — Sync auto-fills concise specs)</label>
+          <input id="patternSpecsInput" class="input" type="text" placeholder="e.g. 41 ft • 24 mL • 10:1 Ratio • HPL" />
+        </div>
+      </div>
+      <div class="modal-footer action-grid">
+        <button type="button" class="btn btn-primary" style="flex:1;" onclick="savePattern()">Save Pattern</button>
+        <button type="button" id="deletePatternBtn" class="btn" style="display:none;" onclick="deletePattern()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation (Emoji-Free Vector SVG Icons) -->
+  <nav class="bottom-nav" aria-label="Main Navigation">
+    <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-4 14.2-4 16 0"/></svg>
+      <span>Profile</span>
+    </button>
+    <button class="nav-btn" data-tab="arsenal" onclick="switchTab('arsenal')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="10" cy="9" r="1"/><circle cx="14" cy="9" r="1"/><circle cx="12" cy="12.5" r="1"/></svg>
+      <span>Arsenal</span>
+    </button>
+    <button class="nav-btn" data-tab="sync" onclick="switchTab('sync')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
+      <span>Sync</span>
+    </button>
+    <button class="nav-btn active" data-tab="strategy" onclick="switchTab('strategy')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+      <span>Strategy</span>
+    </button>
+    <button class="nav-btn" data-tab="support" onclick="switchTab('support')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-9-9.2C1.4 8.1 4 4.5 7.6 4.5c2 0 3.5 1 4.4 2.4.9-1.4 2.4-2.4 4.4-2.4 3.6 0 6.2 3.6 4.6 7.3-2 4.7-9 9.2-9 9.2z"/></svg>
+      <span>Support</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast"></div>
 
   <script>
     (() => {
-      const seedEl = document.getElementById("strikelab-seed-data");
-      if (!seedEl) return;
-      const seed = JSON.parse(seedEl.textContent);
-
-      // Hydrate only if localStorage has no balls yet, or when ?seed=1 is passed.
-      const shouldSeed = new URLSearchParams(location.search).get("seed") === "1";
-      const key = Object.keys(localStorage).find(k => {
-        try {
-          const v = JSON.parse(localStorage.getItem(k));
-          return v && Array.isArray(v.balls);
-        } catch { return false; }
-      });
-
-      if (!key) {
-        localStorage.setItem("strikelab_state_v8", JSON.stringify(seed));
-        return;
-      }
-
-      const current = JSON.parse(localStorage.getItem(key));
-      if (shouldSeed || !current.balls?.length) {
-        const merged = {
-          ...current,
-          profile: current.profile || seed.profile,
-          balls: seed.balls,
-          patterns: seed.patterns,
-          recs: seed.recs,
-          lastSyncedAt: seed.lastSyncedAt,
-          notes: seed.notes,
-          feedback: seed.feedback
-        };
-        localStorage.setItem(key, JSON.stringify(merged));
+      const KEY = "strikelab_v7_3_state";
+      const SEED_MARKER = "strikelab_demov5_default_seeded";
+      const forceDemo = new URLSearchParams(location.search).get("demo") === "1";
+      const existing = localStorage.getItem(KEY);
+      if (forceDemo || (!existing && !localStorage.getItem(SEED_MARKER))) {
+        localStorage.setItem(KEY, "{\"schemaVersion\":8,\"activeTab\":\"strategy\",\"selectedBallId\":\"b1797865163787\",\"selectedStrategySlotKey\":\"b1797865163787__0\",\"activePatternId\":\"p1797865544888\",\"activeCondition\":\"fresh\",\"activeTroubleBallId\":null,\"profile\":{\"name\":\"Mr. 800\",\"hand\":\"RH\",\"style\":\"Stroker\",\"speed\":16,\"rev\":275,\"pap\":\"\"},\"balls\":[{\"id\":\"b1\",\"name\":\"Hammer Black Widow 3.0\",\"weight\":\"15 lb\",\"cover\":\"HK22 - Aggression Solid Reactive\",\"specs\":\"RG 2.500 \\u2022 Diff 0.058 \\u2022 Asym\",\"enrichmentSource\":\"ai\",\"enrichedAt\":1797882057537,\"color\":\"#e65100\",\"colors\":[\"#ff6600\",\"#e65100\",\"#1c1c1c\"],\"colorLocked\":true,\"pin\":\"Pin Up\",\"layout\":\"50 x 4.5 x 35\",\"logoImg\":\"\",\"layoutImg\":\"\"},{\"id\":\"b1797865163787\",\"name\":\"Hammer Hammerhead\",\"weight\":\"16 lb\",\"cover\":\"Aggression Solid Reactive\",\"specs\":\"RG 2.500 \\u2022 Diff 0.039 \\u2022 Sym\",\"enrichmentSource\":\"ai\",\"enrichedAt\":1797882057537,\"color\":\"#1e88e5\",\"colors\":[\"#1c2d42\",\"#00e676\",\"#1e88e5\"],\"colorLocked\":true,\"pin\":\"Pin Up\",\"layout\":\"\",\"logoImg\":\"\",\"layoutImg\":\"\"},{\"id\":\"b1797865190457\",\"name\":\"Hammer Hammerhead Pearl\",\"weight\":\"15 lb\",\"cover\":\"HK22 - Aggression Pearl Reactive\",\"specs\":\"RG 2.481 \\u2022 Diff 0.048 \\u2022 Sym\",\"enrichmentSource\":\"ai\",\"enrichedAt\":1797882057537,\"color\":\"#212121\",\"colors\":[\"#ffd600\",\"#9e9e9e\",\"#212121\"],\"colorLocked\":true,\"pin\":\"Pin Up\",\"layout\":\"\",\"logoImg\":\"\",\"layoutImg\":\"\"}],\"patterns\":[{\"id\":\"p1\",\"name\":\"Typical House Shot (41 ft)\",\"specs\":\"Length: 41 ft | Volume: 23.0 mL (14.5 mL Fwd / 8.5 mL Rev) | Ratio: 10:1 | Surface: Synthetic Lanes (High-friction outside, flooded center)\",\"enrichmentSource\":\"ai\",\"enrichedAt\":1797882057537},{\"id\":\"p1797865544888\",\"name\":\"Kegel Stone Street - AMF Woodstock\",\"specs\":\"Length: 42 ft | Volume: 23.15 mL (11.50 mL Fwd / 11.65 mL Rev) | Ratio: 10.5:1 | Surface: Synthetic AMF HPL (Moderate-High Friction House Pattern)\",\"enrichmentSource\":\"ai\",\"enrichedAt\":1797889500061}],\"recs\":{\"p1797865544888\":{\"fresh\":[[\"b1797865163787\",\"18 (R)\",\"10 (R)\",\"Index & pinky spread\",\"Firm wrist, up the back\",15,\"Proven 290/279 look; move 1 board left or add 2 deg rotation to carry the solid 9-pin (layout unverified).\"],[\"b1\",\"20 (R)\",\"11 (R)\",\"Index & pinky spread\",\"Neutral wrist, smooth roll\",20,\"Stronger asym solid digs into 23.15 mL fresh oil for extra entry angle if Hammerhead leaves flat corners.\"],[\"b1797865190457\",\"17 (R)\",\"9 (R)\",\"Index spread, pinky tucked\",\"Stay behind ball, controlled\",10,\"Cleaner HK22 pearl plays straighter up the 10.5:1 track early without overhooking off the friction (layout unverified).\"]],\"transition\":[[\"b1\",\"22 (L)\",\"12 (R)\",\"Index & pinky spread\",\"Soft release, clear heads\",25,\"Asym core handles early lane shine while pushing through midlane transition to preserve pocket angle.\"],[\"b1797865190457\",\"20 (R)\",\"11 (R)\",\"Index & pinky spread\",\"Smooth roll, stay behind\",20,\"Steps down in surface once fronts hook early, maintaining energy downlane on HPL friction (layout unverified).\"],[\"b1797865163787\",\"19 (R)\",\"10 (R)\",\"Index spread, pinky tucked\",\"Up the back, firm wrist\",10,\"Control bailout option; lower 0.039 diff tames jumpy wet/dry cliff on the 10.5:1 house shot (layout unverified).\"]],\"burn\":[[\"b1797865190457\",\"23 (L)\",\"13 (R)\",\"Index & pinky spread\",\"Open shoulders, soft hand\",30,\"HK22 pearl clears burned heads easily and stores energy for the backend on high-friction AMF HPL (layout unverified).\"],[\"b1\",\"25 (L)\",\"14 (R)\",\"Index & pinky spread\",\"Lift through, open angles\",35,\"Migrate deep inside to find leftover middle oil; 50x4.5x35 asym layout recovers cleanly off the dry.\"],[\"b1797865163787\",\"21 (L)\",\"11 (R)\",\"Index spread, pinky tucked\",\"Straighter through fronts\",10,\"Keep angles closed up the track if deep inside lines lose carry on burned backends (layout unverified).\"]],\"carrydown\":[[\"b1\",\"21 (L)\",\"11 (R)\",\"Index & pinky spread\",\"Firm wrist, strong roll\",25,\"Aggression solid cover and 0.058 asym diff cut straight through pushed-down oil at 42 feet.\"],[\"b1797865163787\",\"18 (R)\",\"10 (R)\",\"Index & pinky spread\",\"Up the back, early roll\",15,\"Solid cover reads midlane early before hitting carrydown; tighten target slightly to hold pocket (layout unverified).\"],[\"b1797865190457\",\"17 (R)\",\"9 (R)\",\"Index spread, pinky tucked\",\"Reduce rotation, square up\",10,\"Play closer to the dry friction outside the carrydown puddle so the pearl shell recovers on time (layout unverified).\"]],\"crankers\":[[\"b1797865190457\",\"22 (L)\",\"12 (R)\",\"Index & pinky spread\",\"Firm wrist, smooth roll\",20,\"Clean HK22 pearl gets through the front friction created by high-rev crankers without burning up (layout unverified).\"],[\"b1797865163787\",\"20 (R)\",\"11 (R)\",\"Index spread, pinky tucked\",\"Up the back, calm hand\",15,\"Lower 0.039 diff blends out erratic wet/dry cliffs left by heavy rev-rate traffic (layout unverified).\"],[\"b1\",\"24 (L)\",\"13 (R)\",\"Index & pinky spread\",\"Open angles, soft release\",25,\"Follow cranker oil depletion inside; asym core turns the corner once you cross into fresh middle oil.\"]]},\"p1\":{\"fresh\":[[\"b1\",\"18 (R)\",\"10 (R)\",\"Index & pinky spread\",\"Stay behind the ball with a smooth roll\",15,\"Use the strong asymmetric core and solid cover to create early traction on the 41ft fresh oil, keeping breakpoint around board 9.\"],[\"b1797865163787\",\"17 (R)\",\"9 (R)\",\"Index & pinky spread\",\"Firm wrist, straight up the back\",10,\"At 16 lb with a symmetric lower-diff solid cover, this gives a smoother, more controllable arc if the Widow 3.0 hooks too early (layout approximate).\"],[\"b1797865190457\",\"19 (R)\",\"10 (R)\",\"Index spread, pinky tucked\",\"Light side roll through release\",20,\"Clean HK22 pearl cover clears the heads easily if the outer friction is hooking early on the fresh (layout approximate).\"]],\"transition\":[[\"b1797865190457\",\"21 (L)\",\"12 (R)\",\"Index spread, pinky tucked\",\"Smooth release with slight rotation\",25,\"As the track dries up, transition to the cleaner pearl cover to retain energy through the fronts and store it for a crisp backend move (layout approximate).\"],[\"b1\",\"23 (L)\",\"13 (R)\",\"Index spread, pinky tucked\",\"Soften hand, roll end-over-end\",20,\"Move left into the heavier center oil so the solid cover has enough lubricant to delay its hook until the 41ft breakpoint.\"],[\"b1797865163787\",\"19 (R)\",\"11 (R)\",\"Index & pinky spread\",\"Firm wrist, minimal rotation\",10,\"Bailout control option: the symmetric low-diff core prevents over-reaction off dry spots as the pattern breaks down (layout approximate).\"]],\"burn\":[[\"b1797865190457\",\"24 (L)\",\"14 (R)\",\"Index spread, pinky tucked\",\"Soft, relaxed hand through the release\",20,\"Play deeper inside the flooded center oil with the pearl cover to clear burnt heads and still finish strong at the pins (layout approximate).\"],[\"b1797865163787\",\"21 (L)\",\"12 (R)\",\"Index & pinky spread\",\"Straight up the back, reduce axis rotation\",5,\"When backends get overly jumpy, use this symmetric solid to tame down-lane reaction and control the pocket (layout approximate).\"],[\"b1\",\"26 (L)\",\"15 (R)\",\"Index spread, pinky tucked\",\"Open shoulders slightly, soft release\",25,\"Last-resort deep inside line; keep the ball in the remaining center puddle as long as possible before hitting dry friction.\"]],\"carrydown\":[[\"b1\",\"20 (R)\",\"11 (R)\",\"Index & pinky spread\",\"Stay behind the ball, firm through release\",15,\"Strong solid cover and 0.058 diff cut right through pushed-down oil at the 41ft mark without skidding past the breakpoint.\"],[\"b1797865163787\",\"19 (R)\",\"10 (R)\",\"Index & pinky spread\",\"Up the back, early roll\",10,\"Heavy 16 lb solid cover helps read the midlane early and blend out wet-dry carrydown spots (layout approximate).\"],[\"b1797865190457\",\"21 (L)\",\"11 (R)\",\"Index spread, pinky tucked\",\"Add slight rotation to help shape\",30,\"Lower 2.481 RG helps the pearl rev up earlier in carrydown while HK22 provides backend bite (layout approximate).\"]],\"crankers\":[[\"b1797865190457\",\"25 (L)\",\"15 (R)\",\"Index & pinky spread\",\"Firm wrist, project right toward the friction\",30,\"Higher rev rates need the cleaner HK22 pearl to get through the fronts without burning up before the 41ft breakpoint (layout approximate).\"],[\"b1797865163787\",\"23 (L)\",\"14 (R)\",\"Index & pinky spread\",\"Keep hand up the back, reduce rotation\",15,\"Lower 0.039 diff symmetric core prevents high-rev players from hooking too early or jumping violently off the dry outside boards (layout approximate).\"],[\"b1\",\"27 (L)\",\"16 (R)\",\"Index spread, pinky tucked\",\"Smooth release, avoid grabbing at the bottom\",25,\"Requires deep inside angles in the heavy center oil so a high-rev release does not lose energy too early in the midlane.\"]]}},\"matrices\":{},\"lastSyncedAt\":{\"p1797865544888\":1798043430929,\"p1\":1798043465137},\"shotEvents\":{},\"notes\":{\"p1797865544888\":[{\"ballId\":\"b1797865163787\",\"slotKey\":\"b1797865163787__1\",\"condition\":\"fresh\",\"text\":\"Shot a 290 last week 9/ in the first frame, 279 last night solid 9 pin on the 4th\",\"ts\":1797964787076}]},\"feedback\":{\"p1797865544888\":[\"Hammer Hammerhead (fresh) Note: Shot a 290 last week 9/ in the first frame, 279 last night solid 9 pin on the 4th\"]}}");
+        localStorage.setItem(SEED_MARKER, "1");
       }
     })();
   </script>
-
-  <!-- Replace ./app.js with your actual demov5 JS entry file -->
-  <script type="module" src="./app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
