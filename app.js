@@ -1743,7 +1743,7 @@ function setSyncBusyUi(busy, message = "") {
       if (label) label.textContent = phrase;
     };
     updatePhrase();
-    syncPhraseTimer = setInterval(updatePhrase, 2400);
+    syncPhraseTimer = setInterval(updatePhrase, 4800);
   } else if (message) {
     statusEl.textContent = message;
   }
