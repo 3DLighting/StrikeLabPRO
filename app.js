@@ -10,6 +10,7 @@ const BYOK_TIMEOUT_MS = 60000;
 const BYOK_TEMPERATURE = 0.1;
 const BYOK_MODEL_CACHE_KEY = "strikelab_byok_model_cache";
 const BYOK_MODEL_TTL_MS = 24 * 60 * 60 * 1000;
+const AI_PROXY_URL = "https://strikelab-proxy.elewis-d8b.workers.dev";
 
 const SYNC_PHRASES = [
   "Dialing in your arsenal…",
@@ -19,29 +20,6 @@ const SYNC_PHRASES = [
   "Racking ’em up…",
   "Finding the pocket…"
 ];
-const AI_PROXY_URL = "https://strikelab-proxy.elewis-d8b.workers.dev";
-
-async function callGemini(payload, byokKey) {
-  if (AI_PROXY_URL) {
-    const res = await fetch(AI_PROXY_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error(`Proxy error: ${res.status}`);
-    return res.json();
-  }
-
-  // Fallback to browser BYOK key (never include in JSON backups)
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(byokKey)}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) throw new Error(`Gemini error: ${res.status}`);
-  return res.json();
-}
 
 let byokSyncInFlight = false;
 let syncPhraseTimer = null;
@@ -1537,9 +1515,9 @@ function clearPatternFeedback() {
 }
 
 function syncStrategyFromFeedback() {
-  const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
+  const hasKeyOrProxy = Boolean((localStorage.getItem(BYOK_KEY) || "").trim() || AI_PROXY_URL);
   openSyncWithMode("strategy", { patternId: state.activePatternId });
-  if (hasKey) {
+  if (hasKeyOrProxy) {
     runByokAutoSync();
   } else {
     copyPromptOnly();
@@ -1649,7 +1627,7 @@ function renderSync() {
 
   const byokKey = (localStorage.getItem(BYOK_KEY) || "").trim();
   const wrap = document.getElementById("byokSyncWrap");
-  if (wrap) wrap.style.display = byokKey ? "block" : "none";
+  if (wrap) wrap.style.display = (byokKey || AI_PROXY_URL) ? "block" : "none";
 }
 
 function onSyncPatternChange() {
@@ -1850,9 +1828,9 @@ ${JSON.stringify(schemaObj)}`;
 }
 
 function syncArsenalFromPage() {
-  const hasKey = Boolean((localStorage.getItem(BYOK_KEY) || "").trim());
+  const hasKeyOrProxy = Boolean((localStorage.getItem(BYOK_KEY) || "").trim() || AI_PROXY_URL);
   openSyncWithMode("arsenal", { selectAllArsenal: true, ballId: state.selectedBallId, patternId: state.activePatternId });
-  if (hasKey) {
+  if (hasKeyOrProxy) {
     runByokArsenalSync();
   } else {
     const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
@@ -1866,7 +1844,7 @@ async function runByokSync(mode = activeSyncMode) {
   }
 
   const key = (localStorage.getItem(BYOK_KEY) || "").trim();
-  if (!key) {
+  if (!key && !AI_PROXY_URL) {
     renderByokFallbackAction();
     return showToast("Save a Gemini API key in Profile first");
   }
@@ -2055,7 +2033,6 @@ async function fetchWithTimeout(url, options, timeoutMs = BYOK_TIMEOUT_MS) {
 }
 
 async function callGeminiJsonOnce(model, key, prompt, inlineImage = null, timeoutMs = BYOK_TIMEOUT_MS) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const parts = [{ text: prompt }];
   if (inlineImage?.data && inlineImage?.mimeType) {
     parts.push({ inline_data: { mime_type: inlineImage.mimeType, data: inlineImage.data } });
@@ -2066,15 +2043,16 @@ async function callGeminiJsonOnce(model, key, prompt, inlineImage = null, timeou
     generationConfig: { responseMimeType: "application/json", temperature: BYOK_TEMPERATURE }
   });
 
-  const res = await fetchWithTimeout(
-    url,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: payload
-    },
-    timeoutMs
-  );
+  const useProxy = !key && Boolean(AI_PROXY_URL);
+  const url = useProxy
+    ? AI_PROXY_URL
+    : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  const headers = useProxy
+    ? { "Content-Type": "application/json" }
+    : { "Content-Type": "application/json", "x-goog-api-key": key };
+
+  const res = await fetchWithTimeout(url, { method: "POST", headers, body: payload }, timeoutMs);
 
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
@@ -2116,8 +2094,8 @@ async function callGeminiJsonOnce(model, key, prompt, inlineImage = null, timeou
 
 async function callGeminiJsonWithRetry(prompt, inlineImage = null, { requireKey = false, onAttempt = null } = {}) {
   const key = (localStorage.getItem(BYOK_KEY) || "").trim();
-  if (!key) {
-    if (requireKey) throw new Error("Missing Gemini API key.");
+  if (!key && !AI_PROXY_URL) {
+    if (requireKey) throw new Error("Missing Gemini API key or proxy URL.");
     return null;
   }
 
@@ -2152,7 +2130,7 @@ async function callGeminiJsonWithRetry(prompt, inlineImage = null, { requireKey 
 
 async function enrichBallOnSave(ballId, { force = false } = {}) {
   const ball = state.balls.find(b => b.id === ballId);
-  if (!ball || !(localStorage.getItem(BYOK_KEY) || "").trim()) return;
+  if (!ball || (!(localStorage.getItem(BYOK_KEY) || "").trim() && !AI_PROXY_URL)) return;
   if (!shouldEnrichBall(ball, { force })) return;
 
   try {
@@ -2160,7 +2138,7 @@ async function enrichBallOnSave(ballId, { force = false } = {}) {
     const result = await callGeminiJsonWithRetry(prompt);
     const data = result?.parsed;
     const target = state.balls.find(b => b.id === ballId);
-    if (!target || !data) return;R
+    if (!target || !data) return;
 
     mergeBallEnrichment(target, data, { force });
 
@@ -2175,7 +2153,7 @@ async function enrichBallOnSave(ballId, { force = false } = {}) {
 
 async function enrichPatternOnSave(patternId, { force = false } = {}) {
   const pat = state.patterns.find(p => p.id === patternId);
-  if (!pat || !(localStorage.getItem(BYOK_KEY) || "").trim()) return;
+  if (!pat || (!(localStorage.getItem(BYOK_KEY) || "").trim() && !AI_PROXY_URL)) return;
   if (!force && !patternNeedsLookup(pat)) return;
 
   try {
