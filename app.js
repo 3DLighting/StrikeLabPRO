@@ -1818,7 +1818,7 @@ ${ballLines}
 Rules:
 1. No unescaped double quotes inside string values.
 2. Enrich cover & specs: Return official ball name, coverstock, and specs ("RG • Diff • Sym/Asym") for every ball listed.
-3. Enrich palette: Return a 3-hex coverstock/logo palette in "colors" (prioritize distinct logo/accent colors first—do NOT return 3 black/near-black shades).
+3. Enrich cover & palette: Return 2 to 3 hexes in "colors" (never 4), starting with the engraved logo/pin color followed by distinct coverstock colors. Include at most one dark neutral (lightness under 25%)—do NOT return 3 black/near-black shades—and do not pad if 2 hexes are accurate.
 4. Format pattern specs: Return "specs" as "Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>" (no addresses, phone numbers, or venue contact info) for every pattern listed in "patterns" (and mirror active pattern in "pattern").
 5. Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included, format as "Pattern Name - Center Name".
 
@@ -1957,7 +1957,7 @@ function buildPatternSyncPrompt({ includeBalls = true, includePattern = true } =
       : []),
     ...(includeBalls
       ? [
-          'Enrich cover & palette: Fill missing coverstock/specs and return a 3-hex coverstock/logo palette in "colors" (prioritize distinct logo/accent colors first—do NOT return 3 black/near-black shades).',
+          'Enrich cover & palette: Fill missing coverstock/specs and return 2 to 3 hexes in "colors" (never 4), starting with the engraved logo/pin color followed by distinct coverstock colors. Include at most one dark neutral (lightness under 25%)—do NOT return 3 black/near-black shades—and do not pad if 2 hexes are accurate.',
           'Standardize names & center format: Auto-spellcheck ball/pattern names; if a center is included (e.g., "stone street AMF woodstock"), format as "Pattern Name - Center Name".'
         ]
       : [])
@@ -2133,11 +2133,11 @@ async function enrichBallOnSave(ballId, { force = false } = {}) {
   if (!shouldEnrichBall(ball, { force })) return;
 
   try {
-    const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}. Return a 3-hex coverstock/logo palette in "colors" (prioritize distinct logo/accent colors first—do NOT return 3 black/near-black shades).`;
+    const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}. Enrich cover & palette: Return 2 to 3 hexes in "colors" (never 4), starting with the engraved logo/pin color followed by distinct coverstock colors. Include at most one dark neutral (lightness under 25%)—do NOT return 3 black/near-black shades—and do not pad if 2 hexes are accurate.`;
     const result = await callGeminiJsonWithRetry(prompt);
     const data = result?.parsed;
     const target = state.balls.find(b => b.id === ballId);
-    if (!target || !data) return;
+    if (!target || !data) return;R
 
     mergeBallEnrichment(target, data, { force });
 
