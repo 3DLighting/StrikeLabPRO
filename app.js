@@ -13,11 +13,8 @@ const BYOK_MODEL_TTL_MS = 24 * 60 * 60 * 1000;
 const AI_PROXY_URL = "https://strikelab-proxy.elewis-d8b.workers.dev";
 
 const SYNC_PHRASES = [
-  "Dialing in your arsenal…",
   "Reading the lane…",
-  "Checking the oil chart…",
   "Mapping the break point…",
-  "Racking ’em up…",
   "Finding the pocket…"
 ];
 
