@@ -19,6 +19,29 @@ const SYNC_PHRASES = [
   "Racking ’em up…",
   "Finding the pocket…"
 ];
+const AI_PROXY_URL = "https://strikelab-proxy.elewis-d8b.workers.dev";
+
+async function callGemini(payload, byokKey) {
+  if (AI_PROXY_URL) {
+    const res = await fetch(AI_PROXY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`Proxy error: ${res.status}`);
+    return res.json();
+  }
+
+  // Fallback to browser BYOK key (never include in JSON backups)
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(byokKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Gemini error: ${res.status}`);
+  return res.json();
+}
 
 let byokSyncInFlight = false;
 let syncPhraseTimer = null;
