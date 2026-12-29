@@ -2,6 +2,7 @@
 const SCHEMA_VERSION = 8;
 const STORAGE_KEY = "strikelab_v7_3_state";
 const BYOK_KEY = "strikelab_byok_only";
+const ZERO_KEY_TARGET_KEY = "strikelab_zero_key_target";
 const BYOK_DEFAULT_MODEL = "gemini-flash-latest";
 const BYOK_MAX_ATTEMPTS = 3;
 const BYOK_RETRY_BASE_MS = 400;
@@ -11,6 +12,12 @@ const BYOK_TEMPERATURE = 0.1;
 const BYOK_MODEL_CACHE_KEY = "strikelab_byok_model_cache";
 const BYOK_MODEL_TTL_MS = 24 * 60 * 60 * 1000;
 const AI_PROXY_URL = "https://strikelab-proxy.elewis-d8b.workers.dev";
+
+const ZERO_KEY_URLS = {
+  google: "https://www.google.com/search?udm=50",
+  chatgpt: "https://chatgpt.com/",
+  copilot: "https://copilot.microsoft.com/"
+};
 
 const SYNC_PHRASES = [
   "Reading the lane…",
@@ -29,6 +36,7 @@ const SYNC_MODES = {
   pattern: {
     label: "Game Plan Sync",
     busyLabel: "Syncing Game Plan…",
+    timeNote: "May take between 1-3 minutes to complete sync.",
     hint: "Fills missing ball/pattern specs and writes/overwrites strategy for the selected lane.",
     allowRecs: true,
     forceEnrich: false,
@@ -42,6 +50,7 @@ const SYNC_MODES = {
   arsenal: {
     label: "Arsenal & Pattern Refresh",
     busyLabel: "Refreshing Arsenal…",
+    timeNote: "Usually under 30–60 seconds for selected items.",
     hint: "Refreshes selected balls and oil patterns without overwriting cached strategy.",
     allowRecs: false,
     forceEnrich: true,
@@ -51,6 +60,7 @@ const SYNC_MODES = {
   strategy: {
     label: "Strategy Update with Notes",
     busyLabel: "Updating Strategy…",
+    timeNote: "May take between 1-3 minutes to complete sync.",
     hint: "Updates 5-condition lines using saved lane notes and shot feedback for the active center.",
     allowRecs: true,
     forceEnrich: false,
@@ -67,9 +77,19 @@ function getSyncModeConfig(mode = activeSyncMode) {
   return SYNC_MODES[mode] || SYNC_MODES.pattern;
 }
 
+function clearSyncStatus(message = "") {
+  stopSyncPhraseRotator();
+  const statusEl = document.getElementById("aiSyncStatus");
+  if (!statusEl) return;
+  statusEl.innerHTML = "";
+  statusEl.textContent = message;
+  statusEl.style.display = message ? "" : "none";
+}
+
 function setSyncMode(mode) {
   if (!SYNC_MODES[mode]) return;
   activeSyncMode = mode;
+  if (!byokSyncInFlight) clearSyncStatus();
   if (mode === "arsenal") {
     ensureRefreshSelections();
   }
@@ -106,6 +126,7 @@ function openSyncWithMode(mode, { selectAllArsenal = false, ballId = null, patte
         : [patternId || state.activePatternId || state.patterns[0]?.id].filter(Boolean)
     );
   }
+  if (!byokSyncInFlight) clearSyncStatus();
   switchTab("sync");
 }
 
@@ -320,7 +341,6 @@ function formatBoard(num, isLH) {
   return `${clamped} (${side})`;
 }
 
-// Provenance helpers (replaces needsEnrich flags)
 function getBallProvenance(ball) {
   if (!ball) return { source: null, enrichedAt: null };
   if (ball.enrichmentSource) {
@@ -355,7 +375,6 @@ function patternNeedsLookup(pattern) {
   return prov.source === null || specs.length < 12 || /pending|unknown/i.test(specs);
 }
 
-// Axis rotation (-30° to 45°) for AI + hardcoded clock-hand display
 function normalizeAxisRotation(rawVal, fallback = 15) {
   if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
     return Math.max(-30, Math.min(45, Math.round(rawVal / 5) * 5));
@@ -392,38 +411,6 @@ function axisDegToClockDisplay(deg, hand = "RH") {
   if (d <= 25)  return isLH ? "6:30" : "5:30";
   if (d <= 35)  return isLH ? "7:00" : "5:00";
   return isLH ? "7:30" : "4:30";
-}
-
-function normalizeHandClock(rawClock, style = "Tweener", fallback = "6:00") {
-  const safeFallback = fallback || "6:00";
-  const text = String(rawClock ?? "").trim();
-  if (!text) return safeFallback;
-
-  if (/\bthumb\b|watch\s*face|axis\s*tilt/i.test(text)) {
-    return safeFallback;
-  }
-
-  const match = text.match(/\b(\d{1,2}):(\d{2})\b/);
-  if (!match) {
-    const deg = normalizeAxisRotation(text, NaN);
-    return Number.isFinite(deg) ? axisDegToClockDisplay(deg, state.profile.hand) : safeFallback;
-  }
-
-  const hour = parseInt(match[1], 10);
-  const mins = parseInt(match[2], 10);
-  if (mins < 0 || mins > 59) return safeFallback;
-
-  const isWideStyle = style === "Two-Handed" || style === "Cranker";
-  const minutes = hour * 60 + mins;
-
-  const minAllowed = isWideStyle ? 210 : 240;
-  const maxAllowed = isWideStyle ? 510 : 420;
-
-  if (minutes < minAllowed || minutes > maxAllowed) {
-    return safeFallback;
-  }
-
-  return `${hour}:${String(mins).padStart(2, "0")}`;
 }
 
 function canonicalizeRecRow(row, profile = {}) {
@@ -1524,6 +1511,15 @@ function syncStrategyFromFeedback() {
 // ============================================================================
 // AI SYNC, ENRICHMENT & SUPPORT
 // ============================================================================
+function setActiveSyncPattern(patId) {
+  if (!patId || !state.patterns.some(p => p.id === patId)) return;
+  state.activePatternId = patId;
+  state.selectedStrategySlotKey = null;
+  if (!byokSyncInFlight) clearSyncStatus();
+  saveState();
+  renderSync();
+}
+
 function renderSyncSubmenus(activePat) {
   const isPattern = activeSyncMode === "pattern";
   const isArsenal = activeSyncMode === "arsenal";
@@ -1557,7 +1553,7 @@ function renderSyncSubmenus(activePat) {
                 type="radio"
                 name="strategySyncPattern"
                 ${isActive ? "checked" : ""}
-                onchange="selectStrategySyncPattern('${escapeHtml(p.id)}')"
+                onchange="setActiveSyncPattern('${escapeHtml(p.id)}')"
               />
               <span>${escapeHtml(p.name)}</span>
             </span>
@@ -1613,8 +1609,17 @@ function renderSync() {
   const modeSel = document.getElementById("syncModeSelect");
   if (modeSel) modeSel.value = activeSyncMode;
 
+  const cfg = getSyncModeConfig();
   const hintEl = document.getElementById("syncModeHint");
-  if (hintEl) hintEl.textContent = getSyncModeConfig().hint;
+  if (hintEl) hintEl.textContent = cfg.hint;
+
+  const zeroKeySel = document.getElementById("zeroKeyTargetSelect");
+  if (zeroKeySel) {
+    const savedTarget = localStorage.getItem(ZERO_KEY_TARGET_KEY);
+    if (savedTarget && zeroKeySel.querySelector(`option[value="${savedTarget}"]`)) {
+      zeroKeySel.value = savedTarget;
+    }
+  }
 
   const activePat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   renderSyncSubmenus(activePat);
@@ -1625,13 +1630,18 @@ function renderSync() {
   const byokKey = (localStorage.getItem(BYOK_KEY) || "").trim();
   const wrap = document.getElementById("byokSyncWrap");
   if (wrap) wrap.style.display = (byokKey || AI_PROXY_URL) ? "block" : "none";
+
+  if (!byokSyncInFlight) {
+    const statusEl = document.getElementById("aiSyncStatus");
+    if (statusEl && statusEl.querySelector(".ball-return-track")) {
+      clearSyncStatus();
+    }
+  }
 }
 
 function onSyncPatternChange() {
-  state.activePatternId = document.getElementById("syncPatternSelect").value;
-  state.selectedStrategySlotKey = null;
-  saveState();
-  renderSync();
+  const sel = document.getElementById("syncPatternSelect");
+  setActiveSyncPattern(sel ? sel.value : "");
 }
 
 function clearAiJsonInput() {
@@ -1639,15 +1649,6 @@ function clearAiJsonInput() {
   if (!el) return;
   el.value = "";
   showToast("Paste box cleared");
-}
-
-function isBallEnriched(ball) {
-  if (!ball) return false;
-  const prov = getBallProvenance(ball);
-  const hasCover = Boolean(String(ball.cover || "").trim()) && ball.cover !== "Unknown";
-  const hasSpecs = Boolean(String(ball.specs || "").trim());
-  const hasColors = Array.isArray(ball.colors) && ball.colors.length > 0;
-  return prov.source === "ai" && hasCover && hasSpecs && hasColors;
 }
 
 function shouldEnrichBall(ball, { force = false } = {}) {
@@ -1697,13 +1698,6 @@ function mergeBallEnrichment(target, incoming, { force = false } = {}) {
   return unverifiedSpec;
 }
 
-function isPatternEnriched(pattern) {
-  if (!pattern) return false;
-  const prov = getPatternProvenance(pattern);
-  const specs = String(pattern.specs || "").trim();
-  return prov.source === "ai" && specs.length >= 12 && !/pending|unknown/i.test(specs);
-}
-
 function stopSyncPhraseRotator() {
   if (syncPhraseTimer) {
     clearInterval(syncPhraseTimer);
@@ -1728,13 +1722,15 @@ function setSyncBusyUi(busy, message = "") {
   if (!statusEl) return;
 
   if (busy) {
+    const timeNote = getSyncModeConfig(activeSyncMode).timeNote || "May take between 1-3 minutes to complete sync.";
+    statusEl.style.display = "";
     syncPhraseIndex = 0;
     statusEl.innerHTML = `
       <span class="ball-return-track" aria-hidden="true">
         <span class="ball-return-sphere"></span>
       </span>
       <span class="sync-status-text"></span>
-      <div class="sync-time-note">May take between 1-3 minutes to complete sync.</div>
+      <div class="sync-time-note">${escapeHtml(timeNote)}</div>
     `;
     const label = statusEl.querySelector(".sync-status-text");
     const updatePhrase = () => {
@@ -1745,6 +1741,7 @@ function setSyncBusyUi(busy, message = "") {
     updatePhrase();
     syncPhraseTimer = setInterval(updatePhrase, 4800);
   } else if (message) {
+    statusEl.style.display = "";
     statusEl.textContent = message;
   }
 }
@@ -1769,9 +1766,10 @@ function isTransientNetworkError(err) {
 function renderByokFallbackAction(containerId = "aiSyncStatus") {
   const el = document.getElementById(containerId);
   if (!el) return;
+  el.style.display = "";
   el.innerHTML = `
     <span class="sync-err">Auto-sync failed. Your pasted text is preserved.</span>
-    <button type="button" class="btn btn-soft btn-sm" onclick="copyAndOpenAI()">
+    <button type="button" class="btn btn-soft btn-sm" onclick="runZeroKeyLaunch()">
       Copy Prompt &amp; Open AI
     </button>
   `;
@@ -1882,7 +1880,7 @@ async function runByokSync(mode = activeSyncMode) {
       allowedBallIds: mode === "arsenal" ? refreshBallIds : null,
       allowedPatternIds: mode === "arsenal" ? refreshPatternIds : null
     });
-    setSyncBusyUi(false);
+    clearSyncStatus();
   } catch (err) {
     console.error(`BYOK ${cfg.label} error:`, err);
     if (err?.rawText && inputEl) inputEl.value = err.rawText;
@@ -1983,23 +1981,43 @@ function copyPromptOnly() {
   copyText(prompt, "Prompt copied to clipboard");
 }
 
-function copyAndOpenAI(provider) {
+function runZeroKeyLaunch() {
+  const sel = document.getElementById("zeroKeyTargetSelect");
+  const target = sel ? sel.value : (localStorage.getItem(ZERO_KEY_TARGET_KEY) || "google");
+  try {
+    localStorage.setItem(ZERO_KEY_TARGET_KEY, target);
+  } catch (_) {}
+
   const pat = state.patterns.find(p => p.id === state.activePatternId) || state.patterns[0];
   const prompt = getPromptForCurrentMode(pat);
   state.activeTab = "sync";
   saveState();
+
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(prompt).catch(() => {});
   }
-  const url = provider === "chatgpt" ? "https://chatgpt.com/" : "https://www.google.com/search?udm=50";
-  const a = document.createElement("a");
-  a.href = url;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  showToast("Prompt copied! Paste into AI tab, then return here.");
+
+  const url = ZERO_KEY_URLS[target];
+  if (url) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast("Prompt copied! Paste into AI tab, then return here.");
+  } else {
+    showToast("Prompt copied to clipboard");
+  }
+}
+
+function copyAndOpenAI(provider) {
+  const sel = document.getElementById("zeroKeyTargetSelect");
+  if (sel && provider && sel.querySelector(`option[value="${provider}"]`)) {
+    sel.value = provider;
+  }
+  runZeroKeyLaunch();
 }
 
 function getCachedByokModel() {
@@ -2123,64 +2141,6 @@ async function callGeminiJsonWithRetry(prompt, inlineImage = null, { requireKey 
   }
 
   throw lastErr || new Error("BYOK request failed.");
-}
-
-async function enrichBallOnSave(ballId, { force = false } = {}) {
-  const ball = state.balls.find(b => b.id === ballId);
-  if (!ball || (!(localStorage.getItem(BYOK_KEY) || "").trim() && !AI_PROXY_URL)) return;
-  if (!shouldEnrichBall(ball, { force })) return;
-
-  try {
-    const prompt = `Bowling ball lookup for "${ball.name}" (${ball.weight}, pin: "${ball.pin}"). Return ONLY JSON: {"name":"Official Name","cover":"Coverstock","specs":"RG • Diff • Sym/Asym","colors":["#hex1","#hex2","#hex3"]}. Enrich cover & palette: Return 2 to 3 hexes in "colors" (never 4), starting with the engraved logo/pin color followed by distinct coverstock colors. Include at most one dark neutral (lightness under 25%)—do NOT return 3 black/near-black shades—and do not pad if 2 hexes are accurate.`;
-    const result = await callGeminiJsonWithRetry(prompt);
-    const data = result?.parsed;
-    const target = state.balls.find(b => b.id === ballId);
-    if (!target || !data) return;
-
-    mergeBallEnrichment(target, data, { force });
-
-    refreshAllMatrices();
-    saveState();
-    renderArsenal();
-    showToast(`Enriched ${target.name}`);
-  } catch (err) {
-    console.warn("Ball auto-enrich skipped:", err);
-  }
-}
-
-async function enrichPatternOnSave(patternId, { force = false } = {}) {
-  const pat = state.patterns.find(p => p.id === patternId);
-  if (!pat || (!(localStorage.getItem(BYOK_KEY) || "").trim() && !AI_PROXY_URL)) return;
-  if (!force && !patternNeedsLookup(pat)) return;
-
-  try {
-    const prompt = `Bowling oil pattern lookup for "${pat.name}". Return ONLY JSON: {"name":"Official Pattern Name","specs":"Length: <ft> ft | Volume: <total> mL (<fwd> mL Fwd / <rev> mL Rev) | Ratio: <ratio> | Surface: <Lane Surface Type & Behavior>"}`;
-    const result = await callGeminiJsonWithRetry(prompt);
-    const data = result?.parsed;
-    const target = state.patterns.find(p => p.id === patternId);
-    if (!target || !data) return;
-
-    let applied = false;
-    if (data.name && (force || !target.name)) {
-      target.name = String(data.name).trim();
-      applied = true;
-    }
-    if (data.specs && (force || patternNeedsLookup(target))) {
-      target.specs = String(data.specs).trim();
-      applied = true;
-    }
-    if (applied) {
-      target.enrichmentSource = "ai";
-      target.enrichedAt = Date.now();
-    }
-
-    saveState();
-    renderArsenal();
-    renderStrategy();
-    showToast(`Enriched ${target.name}`);
-  } catch (err) {
-    console.warn("Pattern auto-enrich skipped:", err);
-  }
 }
 
 function validateAiPayload(rawOrParsed, targetPattern, balls = []) {
@@ -2451,6 +2411,16 @@ function renderAll() {
 document.addEventListener("DOMContentLoaded", () => {
   const profStyleEl = document.getElementById("profStyle");
   if (profStyleEl) profStyleEl.addEventListener("change", onStyleChange);
+
+  const zeroKeySel = document.getElementById("zeroKeyTargetSelect");
+  if (zeroKeySel) {
+    zeroKeySel.addEventListener("change", () => {
+      try {
+        localStorage.setItem(ZERO_KEY_TARGET_KEY, zeroKeySel.value);
+      } catch (_) {}
+    });
+  }
+
   bindModalKeyboardLift();
   switchTab(state.activeTab || DEFAULT_STATE.activeTab);
 });
