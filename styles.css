@@ -197,6 +197,11 @@ html, body {
   text-decoration: none;
 }
 
+.btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .btn-primary {
   background: var(--primary);
   border-color: var(--primary);
@@ -223,6 +228,24 @@ html, body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
+}
+
+.zero-key-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 12px;
+}
+
+.zero-key-row .select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.zero-key-row .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* Form Elements */
