@@ -681,7 +681,7 @@ html, body {
 .sync-time-note {
   margin: 10px 0 0;
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--muted);
 }
 
