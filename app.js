@@ -987,7 +987,7 @@ function renderArsenal() {
               <button type="button" class="btn btn-sm" onclick="openPatternModal('${safeId}')">Edit</button>
             </div>
             <div class="ball-meta" style="margin-bottom:6px;">${escapeHtml(p.specs || "Lane telemetry auto-fills on AI Sync")}</div>
-            <span class="badge">${hasRecs ? "Strategy Cached Offline" : "Not Synced Yet"}</span>
+            <span class="badge">${hasRecs ? "Synced" : "Not Synced Yet"}</span>
           </div>
         </div>`;
     }).join("");
