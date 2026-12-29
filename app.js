@@ -1739,7 +1739,7 @@ function setSyncBusyUi(busy, message = "") {
       if (label) label.textContent = phrase;
     };
     updatePhrase();
-    syncPhraseTimer = setInterval(updatePhrase, 4800);
+    syncPhraseTimer = setInterval(updatePhrase, 2400);
   } else if (message) {
     statusEl.style.display = "";
     statusEl.textContent = message;
