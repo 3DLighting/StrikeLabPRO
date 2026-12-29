@@ -169,15 +169,19 @@
         </div>
 
         <span class="section-label">Zero-Key Copy &amp; Launch</span>
-        <div class="action-grid" style="margin-bottom:12px;">
-          <button class="btn btn-primary" onclick="copyAndOpenAI('google')">Copy &amp; Open Google AI Mode</button>
-          <button class="btn btn-soft" onclick="copyAndOpenAI('chatgpt')">Copy &amp; Open ChatGPT</button>
-          <button class="btn btn-soft" onclick="copyPromptOnly()">Copy Prompt Only</button>
+        <div class="zero-key-row">
+          <select id="zeroKeyTargetSelect" class="select" aria-label="Zero-Key Copy and Launch target">
+            <option value="google" selected>Gemini — Copy &amp; Open Google AI Mode</option>
+            <option value="chatgpt">ChatGPT — Copy &amp; Open ChatGPT</option>
+            <option value="copilot">Copilot — Copy &amp; Open Copilot</option>
+            <option value="other">Other AI (Claude, etc.) — Copy Prompt Only</option>
+          </select>
+          <button type="button" class="btn btn-primary" onclick="runZeroKeyLaunch()">Select</button>
         </div>
 
         <div class="field">
           <label for="aiJsonInput">Paste AI JSON Response Here</label>
-          <textarea id="aiJsonInput" class="textarea" placeholder="Paste the JSON returned by Google AI Mode or ChatGPT here..."></textarea>
+          <textarea id="aiJsonInput" class="textarea" placeholder="Paste the JSON returned by Gemini / Google AI Mode, ChatGPT, Copilot, or another AI here..."></textarea>
         </div>
         <div class="action-grid">
           <button class="btn btn-primary" style="flex:1;" onclick="applyAIJson()">Apply &amp; Save</button>
