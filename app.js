@@ -36,7 +36,7 @@ const SYNC_MODES = {
   pattern: {
     label: "Game Plan Sync",
     busyLabel: "Syncing Game Plan…",
-    timeNote: "May take between 1-3 minutes to complete sync.",
+    timeNote: "May take between 5-10 secoonds to complete sync.",
     hint: "Fills missing ball/pattern specs and writes/overwrites strategy for the selected lane.",
     allowRecs: true,
     forceEnrich: false,
@@ -50,7 +50,7 @@ const SYNC_MODES = {
   arsenal: {
     label: "Arsenal & Pattern Refresh",
     busyLabel: "Refreshing Arsenal…",
-    timeNote: "Usually under 30–60 seconds for selected items.",
+    timeNote: "May take between 5-10 secoonds to complete sync.",
     hint: "Refreshes selected balls and oil patterns without overwriting cached strategy.",
     allowRecs: false,
     forceEnrich: true,
@@ -60,7 +60,7 @@ const SYNC_MODES = {
   strategy: {
     label: "Strategy Update with Notes",
     busyLabel: "Updating Strategy…",
-    timeNote: "May take between 1-3 minutes to complete sync.",
+    timeNote: "May take between 5-10 secoonds to complete sync.",
     hint: "Updates 5-condition lines using saved lane notes and shot feedback for the active center.",
     allowRecs: true,
     forceEnrich: false,
@@ -1625,7 +1625,7 @@ function renderSync() {
   renderSyncSubmenus(activePat);
 
   const badge = document.getElementById("syncStatusBadge");
-  if (badge) badge.textContent = activePat && state.recs[activePat.id] ? "Synced & Cached Offline" : "Needs Sync";
+  if (badge) badge.textContent = activePat && state.recs[activePat.id] ? "Synced" : "Needs Sync";
 
   const byokKey = (localStorage.getItem(BYOK_KEY) || "").trim();
   const wrap = document.getElementById("byokSyncWrap");
@@ -1722,7 +1722,7 @@ function setSyncBusyUi(busy, message = "") {
   if (!statusEl) return;
 
   if (busy) {
-    const timeNote = getSyncModeConfig(activeSyncMode).timeNote || "May take between 1-3 minutes to complete sync.";
+    const timeNote = getSyncModeConfig(activeSyncMode).timeNote || "May take between 5-10 secoonds to complete sync.";
     statusEl.style.display = "";
     syncPhraseIndex = 0;
     statusEl.innerHTML = `
@@ -1770,7 +1770,7 @@ function renderByokFallbackAction(containerId = "aiSyncStatus") {
   el.innerHTML = `
     <span class="sync-err">Auto-sync failed. Your pasted text is preserved.</span>
     <button type="button" class="btn btn-soft btn-sm" onclick="runZeroKeyLaunch()">
-      Copy Prompt &amp; Open AI
+      Copy Prompt &amp; Open Gemini AI Mode
     </button>
   `;
 }
@@ -2370,7 +2370,7 @@ function toggleQrGrid() {
 function shareApp() {
   const shareData = {
     title: "StrikeLab Pro",
-    text: "Check out StrikeLab Pro — free AI bowling arsenal & oil pattern line assistant!",
+    text: "Check out StrikeLab Pro — Free AI bowling arsenal & oil pattern line assistant!",
     url: window.location.href
   };
   if (navigator.share) navigator.share(shareData).catch(() => {});
